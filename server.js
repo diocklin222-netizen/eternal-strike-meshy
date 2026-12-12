@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
-const MODELS = path.join(ROOT, 'assets', 'models');
+const ASSETS = path.join(ROOT, 'assets');
+const MODELS = path.join(ASSETS, 'models');
 
 // --- carrega .env (sem dependências) ---
 try {
@@ -104,15 +105,22 @@ async function handleApi(req, res, url) {
 }
 
 function serveStatic(req, res, url) {
-  let rel = decodeURIComponent(url.pathname);
+  let rel;
+  try { rel = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
+  if (rel.includes('\0')) { res.writeHead(400); return res.end(); }
   if (rel === '/') rel = '/index.html';
-  // /assets/... vem da pasta assets; o resto de public/
-  const base = rel.startsWith('/assets/') ? ROOT : PUBLIC;
-  const file = path.normalize(path.join(base, rel));
-  if (!file.startsWith(base)) { res.writeHead(403); return res.end(); }
+  // /assets/... vem da pasta assets/ (e SÓ dela); o resto de public/.
+  // Importante: o limite é a pasta, não a raiz do projeto — senão "/assets/..%2f.env" vazaria a chave do Meshy.
+  const base = rel.startsWith('/assets/') ? ASSETS : PUBLIC;
+  const file = path.resolve(base, '.' + (rel.startsWith('/assets/') ? rel.slice('/assets'.length) : rel));
+  if (file !== base && !file.startsWith(base + path.sep)) { res.writeHead(403); return res.end(); }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Não encontrado'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+    // revalida sempre (arquivos grandes como o GLB e o index.html respondem 304 se não mudaram)
+    const since = Date.parse(req.headers['if-modified-since'] || '');
+    const headers = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Last-Modified': st.mtime.toUTCString() };
+    if (since && Math.floor(st.mtimeMs / 1000) <= Math.floor(since / 1000)) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
     fs.createReadStream(file).pipe(res);
   });
 }
