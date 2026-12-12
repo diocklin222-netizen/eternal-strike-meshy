@@ -57,6 +57,29 @@ python3 tools/optimize_glb.py rigged.glb assets/models/terrorista.glb
 Requisitos do GLB: humanoide **rigado**, em A-pose, com ossos de nome padrão (Mixamo/Meshy). Os clipes de
 animação do Meshy não são usados — quem anima é o motor do jogo.
 
+## Texturas realistas do mapa (Meshy)
+Todos os mapas usam uma biblioteca de **22 materiais fotográficos** gerados no Meshy (`text-to-image`, nano-banana-pro,
+9 créditos cada, ~200 no total) em `assets/textures/` — veja `assets/textures/_atlas_preview.jpg`.
+Cada material tem o albedo (`nome.jpg`, 1024 px, repete sem emenda) e o mapa normal (`nome_n.jpg`, 512 px, relevo).
+
+| Mapa | O que mudou |
+|---|---|
+| **Desarme da bomba** (cidade de arenito, combina com o terrorista) | reboco ocre/creme com rachaduras e descascados, janelas em arco com treliça, arenito no chão, areia, caixotes de madeira, toldos de linho, tapetes persas |
+| **Favela** (times / todos contra todos / ranqueado) | tijolo e concreto reais, reboco colorido envelhecido (com remendos de tijolo), portas de aço/madeira, janelas, laje, portão de chapa ondulada |
+| **Battle Royale** (Divisa e Costa Azul) | asfalto, calçada, grama, terra, reboco, concreto, telhas, containers, madeira, rocha e areia em cima dos pintores do jogo (faixas, rachaduras e marcas continuam) |
+
+Como funciona: `public/meshy-texturas.js` carrega as fotos **sob demanda** (só o que o modo escolhido usa) e oferece
+`ES_TEX.paint(...)` aos pintores de textura (canvas) do jogo. Se a imagem ainda não chegou, o jogo desenha o visual antigo e
+repinta sozinho quando ela chega. Os mapas normais entram nos materiais com luz (qualidade média/alta).
+No celular as texturas são reduzidas a 512 px. `?tx=0` na URL desliga tudo.
+
+### Gerar/refazer uma textura
+```bash
+meshy text-to-image create --ai-model nano-banana-pro --aspect-ratio 1:1 --prompt "Seamless tileable PBR albedo texture, flat top-down view of <material>. Even soft diffuse lighting, no shadows, no objects, photorealistic material scan" --async
+# baixe o PNG em <pasta>/nome.png e rode (recorta por período, costura a borda, calcula o mapa normal):
+python3 tools/make_tileable.py <pasta> assets/textures --quality 82
+```
+
 ## Segurança
 - A chave fica só no servidor (`.env`, ignorado pelo git). O navegador nunca a vê.
 - O servidor só repassa `text-to-3d` e `image-to-3d` e só baixa arquivos de `*.meshy.ai`.
@@ -67,8 +90,12 @@ animação do Meshy não são usados — quem anima é o motor do jogo.
 ```
 public/index.html            jogo
 public/meshy-terrorista.js   veste o GLB do Meshy no esqueleto do jogo (terrorista 3D)
+public/meshy-texturas.js     biblioteca de texturas reais (carrega sob demanda, repinta, mapas normais)
 public/meshy-studio.html     gerador de modelos (texto/imagem → 3D)
 server.js                    servidor + proxy do Meshy
 assets/models/               .glb (terrorista.glb e os gerados pelo Studio)
+assets/textures/             22 materiais do Meshy (albedo + normal) e _atlas_preview.jpg
 tools/optimize_glb.py        reduz a textura de um GLB do Meshy
+tools/make_tileable.py       prepara as texturas do Meshy (repetição sem emenda + mapa normal)
+tools/build_single.mjs       gera dist/EternalStrike2027.html (jogo num arquivo só, abre com duplo clique)
 ```

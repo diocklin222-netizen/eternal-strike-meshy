@@ -1,0 +1,194 @@
+{
+ "asphalt_worn": {
+  "avg": [
+   86,
+   85,
+   80
+  ],
+  "note": "",
+  "kb": 271
+ },
+ "beach_sand": {
+  "avg": [
+   228,
+   199,
+   148
+  ],
+  "note": "",
+  "kb": 210
+ },
+ "brick_red": {
+  "avg": [
+   152,
+   99,
+   75
+  ],
+  "note": "px=102(0.72)x10 py=103(0.82)x8",
+  "kb": 227
+ },
+ "ceramic_tile": {
+  "avg": [
+   203,
+   185,
+   159
+  ],
+  "note": "px=102(0.83)x10 py=102(0.84)x10",
+  "kb": 198
+ },
+ "concrete_raw": {
+  "avg": [
+   170,
+   170,
+   165
+  ],
+  "note": "",
+  "kb": 156
+ },
+ "concrete_slab": {
+  "avg": [
+   143,
+   140,
+   130
+  ],
+  "note": "",
+  "kb": 264
+ },
+ "corrugated_metal": {
+  "avg": [
+   131,
+   126,
+   114
+  ],
+  "note": "px=102(0.71)x10",
+  "kb": 219
+ },
+ "dirt_packed": {
+  "avg": [
+   119,
+   92,
+   67
+  ],
+  "note": "",
+  "kb": 237
+ },
+ "fabric_canvas": {
+  "avg": [
+   197,
+   180,
+   156
+  ],
+  "note": "",
+  "kb": 384
+ },
+ "grass_lawn": {
+  "avg": [
+   107,
+   110,
+   69
+  ],
+  "note": "",
+  "kb": 455
+ },
+ "limestone_blocks": {
+  "avg": [
+   182,
+   156,
+   120
+  ],
+  "note": "px=200(0.45)x4 py=224(0.44)x4",
+  "kb": 227
+ },
+ "painted_steel": {
+  "avg": [
+   101,
+   102,
+   87
+  ],
+  "note": "px=122(0.27)x8",
+  "kb": 80
+ },
+ "pavers": {
+  "avg": [
+   127,
+   126,
+   117
+  ],
+  "note": "",
+  "kb": 341
+ },
+ "plaster_cream": {
+  "avg": [
+   237,
+   226,
+   208
+  ],
+  "note": "",
+  "kb": 132
+ },
+ "plaster_neutral": {
+  "avg": [
+   221,
+   219,
+   207
+  ],
+  "note": "",
+  "kb": 213
+ },
+ "plaster_ochre": {
+  "avg": [
+   223,
+   199,
+   160
+  ],
+  "note": "",
+  "kb": 218
+ },
+ "rock_cliff": {
+  "avg": [
+   107,
+   102,
+   88
+  ],
+  "note": "",
+  "kb": 311
+ },
+ "roof_tiles": {
+  "avg": [
+   148,
+   98,
+   52
+  ],
+  "note": "px=192(0.39)x5 py=128(0.72)x8",
+  "kb": 301
+ },
+ "rug_persian": {
+  "note": "sem repeti\u00e7\u00e3o"
+ },
+ "sand_ground": {
+  "avg": [
+   212,
+   187,
+   155
+  ],
+  "note": "",
+  "kb": 156
+ },
+ "sandstone_paving": {
+  "avg": [
+   200,
+   156,
+   107
+  ],
+  "note": "px=168(0.68)x6 py=170(0.78)x6",
+  "kb": 150
+ },
+ "wood_planks": {
+  "avg": [
+   88,
+   72,
+   60
+  ],
+  "note": "py=214(0.12)x4",
+  "kb": 231
+ }
+}
