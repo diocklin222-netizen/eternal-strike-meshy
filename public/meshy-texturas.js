@@ -131,7 +131,7 @@
     bomb: ['sandstone_paving', 'sand_ground', 'plaster_ochre', 'plaster_cream', 'limestone_blocks', 'fabric_canvas', 'rug_persian', 'wood_planks'],
     br: ['asphalt_worn', 'concrete_slab', 'concrete_raw', 'grass_lawn', 'dirt_packed', 'plaster_neutral', 'brick_red', 'roof_tiles', 'corrugated_metal', 'painted_steel', 'wood_planks', 'ceramic_tile', 'rock_cliff', 'beach_sand'],
   };
-  const pre = (set) => { if (OFF) return; (SETS[set] || []).forEach((n) => { getN(n); }); };
+  const pre = (set) => { if (OFF) return; (SETS[set] || []).forEach((n) => { if (n === 'rug_persian') get(n); else getN(n); }); };
   const setOf = (m) => (m === 'bomb' ? 'bomb' : m === 'br' || m === 'brr' ? 'br' : 'fav');
   window.ES_TEX.preloadSet = pre;
   document.addEventListener('click', (e) => { const c = e.target && e.target.closest && e.target.closest('[data-mode]'); if (c) pre(setOf(c.getAttribute('data-mode'))); }, true);
