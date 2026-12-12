@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meshy Studio — Eternal Strike</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<style>
+  :root { --teal:#29f0d0; --orange:#ff7a2a; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0b0f14; color:#e9f2f5; font-family: system-ui, sans-serif; display:grid; grid-template-columns: 360px 1fr; min-height:100vh; }
+  aside { padding:20px; border-right:1px solid #1d2a33; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:18px; margin:0; color:var(--teal); letter-spacing:.04em; }
+  label { font-size:12px; opacity:.75; display:block; margin-bottom:4px; }
+  textarea, input, select { width:100%; background:#101820; color:inherit; border:1px solid #243541; border-radius:6px; padding:8px; font:inherit; }
+  textarea { min-height:90px; resize:vertical; }
+  button { background:var(--teal); color:#04120f; border:0; border-radius:6px; padding:10px; font-weight:700; cursor:pointer; }
+  button.sec { background:#1b2a35; color:#e9f2f5; }
+  button:disabled { opacity:.45; cursor:wait; }
+  main { display:grid; grid-template-rows: 1fr auto; }
+  model-viewer { width:100%; height:100%; min-height:60vh; background: radial-gradient(#16222c,#0b0f14); }
+  #log { padding:12px 20px; font-family: ui-monospace, monospace; font-size:12px; border-top:1px solid #1d2a33; max-height:30vh; overflow:auto; white-space:pre-wrap; }
+  .bar { height:6px; background:#16222c; border-radius:3px; overflow:hidden; } .bar i { display:block; height:100%; width:0; background:var(--orange); transition:width .4s; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .tabs { display:flex; gap:6px; } .tabs button { flex:1; } .tabs button.on { background:var(--teal); } .tabs button:not(.on) { background:#1b2a35; color:#e9f2f5; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>MESHY STUDIO</h1>
+  <div class="tabs"><button id="tText" class="on">Texto → 3D</button><button id="tImg">Imagem → 3D</button></div>
+
+  <div id="pText">
+    <label>Descrição do objeto (em inglês funciona melhor)</label>
+    <textarea id="prompt" placeholder="a low-poly tactical rifle, military style"></textarea>
+    <label style="margin-top:8px">Estilo</label>
+    <select id="style"><option value="realistic">Realista</option><option value="sculpture">Escultura</option></select>
+  </div>
+  <div id="pImg" hidden>
+    <label>Imagem do objeto (PNG/JPG)</label>
+    <input type="file" id="file" accept="image/png,image/jpeg">
+  </div>
+
+  <button id="go">Gerar modelo</button>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="row">
+    <button class="sec" id="dl" disabled>Baixar .glb</button>
+    <button class="sec" id="save" disabled>Salvar em assets/models</button>
+  </div>
+  <small style="opacity:.6">Cada geração consome créditos da sua conta Meshy. Texto→3D roda em 2 etapas (preview + refine/textura).</small>
+</aside>
+<main>
+  <model-viewer id="mv" camera-controls auto-rotate shadow-intensity="1" exposure="1.1"></model-viewer>
+  <div id="log">Pronto. Configure MESHY_API_KEY no .env e clique em "Gerar modelo".</div>
+</main>
+<script>
+const $ = id => document.getElementById(id), log = m => { $('log').textContent += '\n' + m; $('log').scrollTop = 1e9; };
+let mode = 'text', glb = '', name = 'modelo';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+$('tText').onclick = () => { mode='text'; $('tText').className='on'; $('tImg').className=''; $('pText').hidden=false; $('pImg').hidden=true; };
+$('tImg').onclick  = () => { mode='img';  $('tImg').className='on'; $('tText').className=''; $('pImg').hidden=false; $('pText').hidden=true; };
+
+async function api(method, p, body) {
+  const r = await fetch('/api/meshy/' + p, { method, headers: {'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json(); if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status)); return d;
+}
+async function wait(kind, id, label) {
+  for (;;) {
+    const t = await api('GET', `${kind}/${id}`);
+    $('bar').style.width = (t.progress || 0) + '%'; log(`${label}: ${t.status} ${t.progress ?? 0}%`);
+    if (t.status === 'SUCCEEDED') return t;
+    if (t.status === 'FAILED' || t.status === 'CANCELED') throw new Error(t.task_error?.message || t.status);
+    await sleep(5000);
+  }
+}
+const toDataURI = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('dl').disabled = $('save').disabled = true; $('bar').style.width = '0';
+  try {
+    let task;
+    if (mode === 'text') {
+      const prompt = $('prompt').value.trim(); if (!prompt) throw new Error('Escreva uma descrição.');
+      name = prompt.slice(0, 30).replace(/\W+/g, '_').toLowerCase();
+      const prev = await api('POST', 'text-to-3d', { mode: 'preview', prompt, art_style: $('style').value });
+      await wait('text-to-3d', prev.result, 'Preview');
+      const ref = await api('POST', 'text-to-3d', { mode: 'refine', preview_task_id: prev.result });
+      task = await wait('text-to-3d', ref.result, 'Textura');
+    } else {
+      const f = $('file').files[0]; if (!f) throw new Error('Escolha uma imagem.');
+      name = f.name.replace(/\.\w+$/, '').replace(/\W+/g, '_').toLowerCase();
+      const c = await api('POST', 'image-to-3d', { image_url: await toDataURI(f), enable_pbr: true });
+      task = await wait('image-to-3d', c.result, 'Imagem→3D');
+    }
+    glb = task.model_urls.glb; $('mv').src = '/api/meshy/download?url=' + encodeURIComponent(glb);
+    $('dl').disabled = $('save').disabled = false; log('✔ Pronto!');
+  } catch (e) { log('✖ ' + e.message); }
+  $('go').disabled = false;
+};
+$('dl').onclick   = () => location.href = `/api/meshy/download?url=${encodeURIComponent(glb)}&name=${name}.glb`;
+$('save').onclick = async () => { await fetch(`/api/meshy/download?url=${encodeURIComponent(glb)}&name=${name}.glb&save=1`); log(`Salvo em assets/models/${name}.glb`); };
+</script>
+</body>
+</html>

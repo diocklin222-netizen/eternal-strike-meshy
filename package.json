@@ -1,0 +1,11 @@
+{
+  "name": "eternal-strike-meshy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eternal Strike 2027 + integração com a API do Meshy (modelos 3D por IA)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" }
+}
