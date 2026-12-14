@@ -24,12 +24,26 @@ CFG = {
     'sandstone_paving': dict(per='xy', even_y=True),
     'rock_cliff':      dict(),
     'concrete_raw':    dict(),
+    # --- novas (construções do Battle Royale) ---
+    'brick_dark':      dict(per='xy', even_y=True),
+    'white_brick':     dict(per='xy', even_y=True),
+    'facade_panel':    dict(per='x'),
+    'clinic_floor':    dict(per='xy', even_y=True),
+    'marble_floor':    dict(per='xy'),
+    'parquet':         dict(per='x'),
+    'terracotta_floor': dict(per='xy'),
+    'log_wall':        dict(per='y'),
+    'rust_roof':       dict(per='x'),
+    'epoxy_floor':     dict(),
+    'gravel_yard':     dict(),
 }
 QUALITY = 82
 NORMAL_STRENGTH = {'default': 2.2, 'plaster_ochre': 2.6, 'plaster_cream': 2.6, 'plaster_neutral': 2.6, 'sand_ground': 1.6,
                    'beach_sand': 1.4, 'fabric_canvas': 2.4, 'rock_cliff': 3.2, 'asphalt_worn': 2.6, 'brick_red': 3.0, 'limestone_blocks': 3.0,
                    'roof_tiles': 3.0, 'sandstone_paving': 2.8, 'concrete_slab': 2.4, 'concrete_raw': 2.4, 'corrugated_metal': 3.0,
-                   'wood_planks': 2.8, 'dirt_packed': 2.4, 'grass_lawn': 2.0, 'pavers': 3.0, 'ceramic_tile': 2.6, 'painted_steel': 2.2}
+                   'wood_planks': 2.8, 'dirt_packed': 2.4, 'grass_lawn': 2.0, 'pavers': 3.0, 'ceramic_tile': 2.6, 'painted_steel': 2.2,
+                   'brick_dark': 3.0, 'white_brick': 3.0, 'facade_panel': 2.0, 'clinic_floor': 1.6, 'marble_floor': 1.6, 'parquet': 2.2,
+                   'terracotta_floor': 2.6, 'log_wall': 3.0, 'rust_roof': 3.0, 'epoxy_floor': 2.4, 'gravel_yard': 2.6}
 
 def lum(a): return a[..., 0] * .299 + a[..., 1] * .587 + a[..., 2] * .114
 
