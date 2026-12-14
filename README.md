@@ -80,6 +80,27 @@ meshy text-to-image create --ai-model nano-banana-pro --aspect-ratio 1:1 --promp
 python3 tools/make_tileable.py <pasta> assets/textures --quality 82
 ```
 
+## Piercing Shot (snipers)
+As snipers (**AWP, Barrett M82A1, CheyTac M200**) têm tiro perfurante: o disparo atravessa o inimigo atingido e continua,
+podendo acertar **até 3 jogadores** numa só linha. Funciona em todos os modos (inclui Ranqueado CS e Battle Royale / BR Ranqueado).
+
+| Posição | Dano |
+|---|---|
+| 1º inimigo | 100% |
+| 2º inimigo | 75% |
+| 3º inimigo | 50% |
+
+- **Só com alinhamento real**: a perfuração usa o mesmo raio e as mesmas hitboxes do tiro (cabeça/corpo/braços/pernas). Quem não está na linha não é atingido.
+- **Paredes e obstáculos bloqueiam**: nada atrás de uma parede/construção é atingido. Aliados não levam dano nem gastam vaga de perfuração.
+- **Sem perfuração infinita**: o 4º alvo da linha nunca é atingido. Cada jogador sofre no máximo 1 acerto por disparo.
+- Multiplicadores existentes (headshot, colete/capacete, queda por distância, bônus do jogador) continuam valendo. O dano das outras armas não muda.
+- **Headshot**: o abate garantido por headshot (sem capacete) vale só para o **1º** alvo; no 2º e 3º vale o dano já reduzido — por isso eliminar os três exige pouca vida e boa mira.
+- **Feedback**: faíscas/feixe de cores diferentes por alvo, brilho no 2º e 3º, tremor de câmera, som próprio e aviso **DOUBLE PIERCING** / **TRIPLE PIERCING**
+  (o abate também recebe a medalha com esse nome em vez de "COLATERAL").
+- Código: `PIERCE` + `combat.fire` + `fx.pierceFx` em `public/index.html`; ajuste `window.ES_PIERCE = { max, mul }`.
+- Testes: `node tools/test_piercing.cjs ffa|ranked|br|brr` (25 verificações).
+- O jogo é contra bots (sem multiplayer em tempo real): cada disparo é resolvido uma única vez, localmente, e o resultado vale para o ranqueado.
+
 ## Segurança
 - A chave fica só no servidor (`.env`, ignorado pelo git). O navegador nunca a vê.
 - O servidor só repassa `text-to-3d` e `image-to-3d` e só baixa arquivos de `*.meshy.ai`.
