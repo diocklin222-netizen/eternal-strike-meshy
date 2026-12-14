@@ -79,6 +79,7 @@
     if (miss) recs.push({ tex, fn, size, cv });
     if (nrm || miss) queue();
   };
+  const hooks = [];
   const queue = () => { if (flushQ) return; flushQ = true; setTimeout(flush, 30); };
   const flush = () => {
     flushQ = false;
@@ -93,6 +94,7 @@
     }
     if (bs !== null && window.__BRSset) window.__BRSset(bs);
     scan();
+    for (const h of hooks) { try { h(); } catch (_) {} }   // ex.: materiais das casas do BR repintam suas fotos
   };
 
   /* mapas normais: entram nos materiais com iluminação real */
@@ -120,6 +122,7 @@
   let tries = 0, bound = false; const iv = setInterval(() => { const E = window.__ES; if (E && E.events && !bound) { bound = true; E.events.on('mapChange', () => { setTimeout(scan, 400); setTimeout(scan, 2500); }); } scan(); if (++tries > 40) clearInterval(iv); }, 1500);
 
   window.ES_TEX = {
+    hooks,
     off: OFF, mob: MOB, size: (n) => (MOB ? Math.max(256, n >> 1) : n),
     paint, begin, track, scan, lib, get,
     has: (n) => !OFF && !!(lib[n] && lib[n].ok),
@@ -129,7 +132,8 @@
   const SETS = {
     fav: ['concrete_slab', 'brick_red', 'plaster_neutral', 'concrete_raw', 'corrugated_metal', 'painted_steel', 'wood_planks', 'roof_tiles'],
     bomb: ['sandstone_paving', 'sand_ground', 'plaster_ochre', 'plaster_cream', 'limestone_blocks', 'fabric_canvas', 'rug_persian', 'wood_planks'],
-    br: ['asphalt_worn', 'concrete_slab', 'concrete_raw', 'grass_lawn', 'dirt_packed', 'plaster_neutral', 'brick_red', 'roof_tiles', 'corrugated_metal', 'painted_steel', 'wood_planks', 'ceramic_tile', 'rock_cliff', 'beach_sand'],
+    br: ['asphalt_worn', 'concrete_slab', 'concrete_raw', 'grass_lawn', 'dirt_packed', 'plaster_neutral', 'brick_red', 'roof_tiles', 'corrugated_metal', 'painted_steel', 'wood_planks', 'ceramic_tile', 'rock_cliff', 'beach_sand',
+         'brick_dark', 'white_brick', 'facade_panel', 'clinic_floor', 'marble_floor', 'parquet', 'terracotta_floor', 'log_wall', 'rust_roof', 'epoxy_floor', 'gravel_yard'],
   };
   const pre = (set) => { if (OFF) return; (SETS[set] || []).forEach((n) => { if (n === 'rug_persian') get(n); else getN(n); }); };
   const setOf = (m) => (m === 'bomb' ? 'bomb' : m === 'br' || m === 'brr' ? 'br' : 'fav');

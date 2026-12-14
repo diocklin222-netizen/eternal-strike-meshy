@@ -58,8 +58,8 @@ Requisitos do GLB: humanoide **rigado**, em A-pose, com ossos de nome padrão (M
 animação do Meshy não são usados — quem anima é o motor do jogo.
 
 ## Texturas realistas do mapa (Meshy)
-Todos os mapas usam uma biblioteca de **22 materiais fotográficos** gerados no Meshy (`text-to-image`, nano-banana-pro,
-9 créditos cada, ~200 no total) em `assets/textures/` — veja `assets/textures/_atlas_preview.jpg`.
+Todos os mapas usam uma biblioteca de **33 materiais fotográficos** gerados no Meshy (`text-to-image`, nano-banana-pro,
+9 créditos cada, ~300 no total) em `assets/textures/` — veja `assets/textures/_atlas_preview.jpg`.
 Cada material tem o albedo (`nome.jpg`, 1024 px, repete sem emenda) e o mapa normal (`nome_n.jpg`, 512 px, relevo).
 
 | Mapa | O que mudou |
@@ -79,6 +79,27 @@ meshy text-to-image create --ai-model nano-banana-pro --aspect-ratio 1:1 --promp
 # baixe o PNG em <pasta>/nome.png e rode (recorta por período, costura a borda, calcula o mapa normal):
 python3 tools/make_tileable.py <pasta> assets/textures --quality 82
 ```
+
+## Novos prédios do Battle Royale (clássico e Ranqueado)
+O mapa **Costa Azul** (o mesmo do Battle Royale clássico e do **Battle Royale Ranqueado**) ganhou **18 construções novas**
+além das 9 que já existiam (27 modelos no total), com **11 texturas novas do Meshy** (`brick_dark`, `white_brick`,
+`facade_panel`, `clinic_floor`, `marble_floor`, `parquet`, `terracotta_floor`, `log_wall`, `rust_roof`, `epoxy_floor`,
+`gravel_yard`). O código está no módulo "BR2X" de `public/index.html`.
+
+| Tipo | Modelos |
+|---|---|
+| Casas (3) | casa de laje, cabana de toras, casa de fazenda |
+| Prédios (4) | edifício residencial (3 andares), prédio comercial (4 andares), hotel (3 andares), escola (2 andares) |
+| Comércio e serviços (6) | clínica, banco (pórtico com colunas e cofre), delegacia (celas), supermercado, restaurante (mesas na calçada), padaria |
+| Indústria e outros (5) | fábrica têxtil (telhado dente-de-serra + chaminé), galpão logístico (racks, paletes, contêineres), oficina mecânica, subestação (transformadores), igreja (torre de sino) |
+
+- Os prédios têm **escada de verdade** (lances alternando entre duas caixas de escada) até o telhado, com guarda-corpo; os bots
+  continuam só no térreo (a grade de navegação ignora o que passa de 3 m). Todas as portas internas têm ≥ 2 m.
+- Cada prédio tem estacionamento/pátio (carros, contêineres, pneus), placa e baús no térreo, como as casas.
+- Os modelos grandes são sorteados por região (norte = indústria, leste/oeste = prédios e serviços, litoral = hotel/restaurante/banco),
+  com limite por modelo e garantia de que todos aparecem no mapa. Garagens (4–5) e as lojas continuam onde estavam.
+- As fotos dos materiais novos são repintadas sozinhas quando chegam (`ES_TEX.hooks`), então nada fica sem textura se a
+  imagem demorar. Nenhum mapa foi gerado como malha 3D do Meshy: tudo é procedural (baixo custo de triângulos).
 
 ## Piercing Shot (snipers)
 As snipers (**AWP, Barrett M82A1, CheyTac M200**) têm tiro perfurante: o disparo atravessa o inimigo atingido e continua,
