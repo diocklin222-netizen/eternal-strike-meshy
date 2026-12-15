@@ -1,30 +1,35 @@
 /* ============================================================================
- * Terrorista (Meshy) — veste um GLB rigado do Meshy no esqueleto do jogo.
+ * Personagens Meshy — vestem um GLB rigado do Meshy no esqueleto do jogo:
+ *   • TERRORISTA (time vermelho)  → /assets/models/terrorista.glb  → modelo "mz"
+ *   • POLICIAL   (time azul)      → /assets/models/policia.glb     → modelo "mp"
  *
  * O jogo já anima TODAS as ações (correr, sprint, dash, deslizar, agachar,
  * pular, wallrun, mantle, aterrissar, mirar, morrer) num esqueleto de 15 "ossos"
  * (nv.update). Em vez de reanimar tudo, este plugin:
- *   1. lê o GLB (/assets/models/terrorista.glb) — sem depender do GLTFLoader;
+ *   1. lê o GLB — sem depender do GLTFLoader;
  *   2. classifica os ossos do Meshy (Hips, Spine, UpLeg, Arm, ForeArm...) e
  *      mapeia cada um para uma das 15 juntas do jogo, mesclando os pesos de skinning;
  *   3. ajusta escala/proporção (comprimento de pernas, tronco, braços) para as
  *      juntas do jogo — os pés ficam no chão e as mãos chegam na arma;
- *   4. registra o modelo "mz" no elenco do v4.0 (time vermelho = terroristas).
+ *   4. registra o modelo no elenco do v4.0 (CAST.mz = vermelho, CAST.mp = azul).
  *
- * Se o GLB não existir ou der erro, nada muda: os bandidos de código continuam.
- * Desligar: adicione ?mz=0 na URL.   Outro arquivo: ?mzurl=/assets/models/x.glb
+ * Se um GLB não existir ou der erro, nada muda: os modelos de código continuam (cada um é independente).
+ * Desligar: ?mz=0 (terrorista) / ?mp=0 (policial).   Outro arquivo: ?mzurl=/assets/models/x.glb / ?mpurl=...
  * ========================================================================== */
 (() => {
   'use strict';
   const E = window.__ES, C = window.ES_CHARS, CAST = window.ES_CAST;
   if (!E || !C || !C.kit || !CAST) return;
   const qs = new URLSearchParams(location.search);
-  if (qs.get('mz') === '0') return;
-  const CFG = Object.assign({ url: '/assets/models/terrorista.glb', height: 1.86 }, window.ES_TERRORISTA || {});
-  const qurl = qs.get('mzurl'); if (qurl && /^\/[\w\-./]+\.glb$/.test(qurl)) CFG.url = qurl;
+  /* um registro por personagem: id no CAST, id da arma, GLB, altura-alvo e dados embutidos (versão de arquivo único) */
+  const SPECS = [
+    { id: 'mz', gun: 'mzg', tag: 'terrorista', param: 'mz', purl: 'mzurl', global: 'ES_MZ', cfg: Object.assign({ url: '/assets/models/terrorista.glb', height: 1.86 }, window.ES_TERRORISTA || {}) },
+    { id: 'mp', gun: 'mpg', tag: 'policia', param: 'mp', purl: 'mpurl', global: 'ES_MP', cfg: Object.assign({ url: '/assets/models/policia.glb', height: 1.86 }, window.ES_POLICIA || {}) },
+  ].filter(S => qs.get(S.param) !== '0');
+  for (const S of SPECS) { const q = qs.get(S.purl); if (q && /^\/[\w\-./]+\.glb$/.test(q)) S.cfg.url = q; }
   const MOB = !!E.perf.isMobile;
   const { ak, Geo, Attr, Tex } = C.kit;
-  const log = (...a) => console.info('[terrorista]', ...a);
+  const log = (...a) => console.info('[personagens]', ...a);
 
   /* ---------------------------------------------------------------- matemática (4x4 coluna-maior) */
   const mid = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -120,7 +125,7 @@
   const SLOT = { hips: [0, 0], spine: [7, 7], clav: [7, 7], neck: [8, 8], head: [9, 9], thigh: [1, 4], calf: [2, 5], foot: [3, 6], toe: [3, 6], upperarm: [10, 12], forearm: [11, 13], hand: [11, 13] };
 
   /* ---------------------------------------------------------------- monta tudo a partir do GLB */
-  async function build(G) {
+  async function build(G, HEIGHT) {
     const J = G.json, nodes = J.nodes, N = nodes.length;
     const parent = new Array(N).fill(-1); nodes.forEach((n, i) => (n.children || []).forEach(c => { parent[c] = i; }));
     const local = nodes.map(n => n.matrix ? n.matrix.slice() : mtrs(n.translation || [0, 0, 0], n.rotation || [0, 0, 0, 1], n.scale || [1, 1, 1]));
@@ -225,7 +230,7 @@
     };
     const wts = [GL(0, 7), GL(7, 8), GL(8, 9), .42, .43, .42, .43, .27, .27, .27, .27];
     const cost = k => { const { s } = scaleSet(k), v = [s[0], s[7], s[8], s[1], s[2], s[4], s[5], s[10], s[11], s[12], s[13]]; return v.reduce((a, x, i) => a + wts[i] * Math.log(Math.max(.05, x)) ** 2, 0); };
-    const k0 = CFG.height / Hm; let kb = k0, cb = Infinity;
+    const k0 = HEIGHT / Hm; let kb = k0, cb = Infinity;
     for (let i = 0; i <= 160; i++) { const k = k0 * (.9 + i * .22 / 160); if (k * Hm < 1.72 || k * Hm > 1.95) continue; const c = cost(k); if (c < cb) { cb = c; kb = k; } }
     const { s: S, dlt } = scaleSet(kb);
     const clamp = x => Math.max(.72, Math.min(1.45, x));
@@ -270,8 +275,9 @@
   }
 
   /* ---------------------------------------------------------------- registro no elenco do jogo */
-  async function init() {
-    const G = await readGLB(CFG.url), B = await build(G), tex = await makeTexture(G, B.prims);
+  let hooked = false;
+  async function load(S) {
+    const G = await readGLB(S.cfg.url), B = await build(G, S.cfg.height), tex = await makeTexture(G, B.prims);
     let geo = null;
     const geometry = () => {
       if (geo) return geo;
@@ -279,31 +285,36 @@
       f('position', B.P, 3); f('normal', B.Nn, 3); f('uv', B.UV, 2); f('skinIndex', B.SI, 4); f('skinWeight', B.SWf, 4); g.setIndex(B.IDX);
       return (geo = g);
     };
-    const mz = function () { };
-    mz.custom = () => geometry();
-    mz.invBind = B.IB;
-    mz.gun = 'mzg';
-    mz.material = d => {
-      if (!d.mz) {
+    const mod = function () { };
+    mod.custom = () => geometry();
+    mod.invBind = B.IB;
+    mod.gun = S.gun;
+    mod.material = d => {
+      if (!d[S.id]) {
         const s = d.std, m = new s.constructor({ map: tex, vertexColors: false, roughness: .8, metalness: .05 });
-        m.onBeforeCompile = s.onBeforeCompile; m.userData.rim = s.userData.rim; d.mz = { m };
+        m.onBeforeCompile = s.onBeforeCompile; m.userData.rim = s.userData.rim; d[S.id] = { m };
       }
-      return E.perf.liteActive ? E.perf._lite(d.mz.m) : d.mz.m;
+      return E.perf.liteActive ? E.perf._lite(d[S.id].m) : d[S.id].m;
     };
-    CAST.mzg = b => { ak(b); };
+    CAST[S.gun] = b => { ak(b); };
     /* hit-flash e cor de time do material próprio seguem o material original do boneco */
-    const up = E.scene.updateMatrixWorld;
-    E.scene.updateMatrixWorld = function (f) {
-      for (const d of C.dolls) if (d.mz && d.custom) {
-        const m = d.mz.m, s = d.std; m.emissive.copy(s.emissive); m.emissiveIntensity = s.emissiveIntensity;
-        const l = m.userData.lite; if (l && l.userData.rim && s.userData.rim) l.userData.rim.color.copy(s.userData.rim.color);
-      }
-      return up.call(this, f);
-    };
-    CAST.mz = mz; mz.ready = true;
-    window.ES_MZ = { info: B.info, url: CFG.url };
-    log('pronto', B.info);
+    if (!hooked) {
+      hooked = true;
+      const up = E.scene.updateMatrixWorld;
+      E.scene.updateMatrixWorld = function (f) {
+        for (const d of C.dolls) {
+          const own = d.custom && d[d.key]; if (!own || !own.m || !ids.has(d.key)) continue;
+          const m = own.m, s = d.std; m.emissive.copy(s.emissive); m.emissiveIntensity = s.emissiveIntensity;
+          const l = m.userData.lite; if (l && l.userData.rim && s.userData.rim) l.userData.rim.color.copy(s.userData.rim.color);
+        }
+        return up.call(this, f);
+      };
+    }
+    CAST[S.id] = mod; mod.ready = true;
+    window[S.global] = { info: B.info, url: S.cfg.url };
+    log(S.tag, 'pronto', B.info);
     C.assign(); C.dolls.forEach(d => { d.lod = -1; });
   }
-  init().catch(e => { console.warn('[terrorista] não carregou — mantendo os bandidos padrão.', e); });
+  const ids = new Set(SPECS.map(S => S.id));
+  for (const S of SPECS) load(S).catch(e => { console.warn(`[personagens] ${S.tag} não carregou — mantendo o modelo padrão.`, e); });
 })();

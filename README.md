@@ -20,13 +20,23 @@ segura com a **API do Meshy** para gerar modelos 3D (`.glb`) por texto ou imagem
 
 Modelos salvos pelo Studio ficam em `assets/models/` e são servidos em `/assets/models/nome.glb`.
 
+## O policial 3D (Meshy)
+
+O time azul (**Polícia**) usa o policial tático gerado pelo Meshy (`assets/models/policia.glb`: capacete com óculos,
+balaclava — sem rosto aparente —, colete "POLICE", cinto utilitário, joelheiras). Vale para os bots, para o jogador
+quando joga de Polícia (modo bomba), para o lobby e para o Battle Royale. Funciona **exatamente** como o terrorista
+abaixo (mesmo plugin, mesmas animações: agachar, deslizar, dash, 8 direções, wallrun, mantle, pular, mirar, morte).
+Desligar: `?mp=0` na URL. Testar outro arquivo: `?mpurl=/assets/models/outro.glb`. Se o GLB faltar, voltam os 5
+policiais de código. Console: `ES_MP.info`. Refazer: mesma pipeline do terrorista (imagem → 3D smart-topology
+12 mil triângulos → rigging → `tools/optimize_glb.py`).
+
 ## O terrorista 3D (Meshy)
 
 O time vermelho (**Bandidos / terroristas**) usa o personagem gerado pelo Meshy
 (`assets/models/terrorista.glb`: lenço, colete tático, braçadeira vermelha, tatuagem).
 Vale para os bots, para o jogador quando joga de Bandido (modo bomba), para o lobby e para o Battle Royale.
 
-**Como funciona** (`public/meshy-terrorista.js`): o jogo já anima todas as ações — andar, correr, sprint,
+**Como funciona** (`public/meshy-personagens.js`, serve aos dois personagens): o jogo já anima todas as ações — andar, correr, sprint,
 **dash, deslizar (slide), agachar**, pular, wallrun, mantle, aterrissar, mirar, recuo e morte — num esqueleto de
 15 ossos. O plugin lê o GLB rigado, mapeia os ossos do Meshy (`Hips`, `UpLeg`, `ForeArm`…) para esse esqueleto
 (mesclando os pesos de skinning), ajusta as proporções (pés no chão, mãos na arma) e a malha passa a seguir
@@ -131,11 +141,11 @@ podendo acertar **até 3 jogadores** numa só linha. Funciona em todos os modos 
 ## Estrutura
 ```
 public/index.html            jogo
-public/meshy-terrorista.js   veste o GLB do Meshy no esqueleto do jogo (terrorista 3D)
+public/meshy-personagens.js  veste os GLBs do Meshy no esqueleto do jogo (terrorista e policial 3D)
 public/meshy-texturas.js     biblioteca de texturas reais (carrega sob demanda, repinta, mapas normais)
 public/meshy-studio.html     gerador de modelos (texto/imagem → 3D)
 server.js                    servidor + proxy do Meshy
-assets/models/               .glb (terrorista.glb e os gerados pelo Studio)
+assets/models/               .glb (terrorista.glb, policia.glb e os gerados pelo Studio)
 assets/textures/             22 materiais do Meshy (albedo + normal) e _atlas_preview.jpg
 tools/optimize_glb.py        reduz a textura de um GLB do Meshy
 tools/make_tileable.py       prepara as texturas do Meshy (repetição sem emenda + mapa normal)

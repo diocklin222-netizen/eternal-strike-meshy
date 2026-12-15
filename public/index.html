@@ -15366,7 +15366,7 @@ B2._je=je;B2.state=S;B2.nearest=nearest;B2.W=W;B2.RAR=RAR;B2.WR=WR;
       const C=window.ES_CHARS,duo=menu.dataset.view==='play',rx=Math.cos(k.a),rz=-Math.sin(k.a),off=duo?.5:0; if(C)C.hi=true;
       ch.renderPos.copy(k.p); ch.renderPos.x-=rx*off; ch.renderPos.z-=rz*off; ch.yaw=k.a+Math.PI+yaw+(duo?.15:0); body.root.visible=true; body.update(ch,dt); body.tag.visible=false; body.marker.visible=false;
       const o=duo&&C&&C.dolls.find(d=>d.ch&&d===C.dolls[C.dolls.length-2]);
-      if(o){const i=Math.floor(now/9000);const bk=C.red?C.red(i%5):'b'+i%5;C.setKey(o,bk);o.force=bk;ch2.renderPos.copy(k.p);ch2.renderPos.x+=rx*off;ch2.renderPos.z+=rz*off;ch2.yaw=k.a+Math.PI+yaw-.35;C.setKey(C.me,'p'+i%5);if(!duoOn){duoOn=o;o.model.reset()}o.model.update(ch2,dt);o.model.tag.visible=false;o.model.marker.visible=false}else if(C){C.setKey(C.me,'p0')}
+      if(o){const i=Math.floor(now/9000);const bk=C.red?C.red(i%5):'b'+i%5;C.setKey(o,bk);o.force=bk;ch2.renderPos.copy(k.p);ch2.renderPos.x+=rx*off;ch2.renderPos.z+=rz*off;ch2.yaw=k.a+Math.PI+yaw-.35;C.setKey(C.me,C.blue?C.blue(i%5):'p'+i%5);if(!duoOn){duoOn=o;o.model.reset()}o.model.update(ch2,dt);o.model.tag.visible=false;o.model.marker.visible=false}else if(C){C.setKey(C.me,C.blue?C.blue(0):'p0')}
       const b=Math.sin(now/900); body.torso.rotation.x+=b*.018; body.hips.position.y+=b*.006;
       const pos0=cam.position.clone(),q0=cam.quaternion.clone(),side=menu.dataset.view==='arsenal'?1.45:0,sx=Math.cos(k.a),sz=-Math.sin(k.a);
       cam.position.set(k.p.x+Math.sin(k.a)*4.1-sx*side,k.p.y+1.3,k.p.z+Math.cos(k.a)*4.1-sz*side);
@@ -15632,6 +15632,8 @@ const CAST={
 window.ES_CAST=CAST;
 /* time vermelho (bandidos/terroristas): usa o modelo Meshy "mz" quando ele já carregou; senão os bandidos de código */
 const RED=i=>CAST.mz&&CAST.mz.ready?'mz':'b'+i;
+/* time azul (polícia): usa o policial Meshy "mp" quando ele já carregou; senão os 5 policiais de código */
+const BLUE=i=>CAST.mp&&CAST.mp.ready?'mp':'p'+i;
 const cache={};const geoFor=(k,l)=>{const id=k+l;if(!cache[id]){const c=CAST[k];if(c.custom)cache[id]=c.custom(l);else{const b=new Builder(l);c(b);cache[id]=b.geo()}}return cache[id]};
 /* ---------- vestir os modelos do jogo ---------- */
 const dolls=[];
@@ -15664,13 +15666,13 @@ function rig(model){
 E.characters.forEach(c=>{if(c.model)rig(c.model).ch=c}); const me=E.cine&&E.cine.body&&rig(E.cine.body);
 const setKey=(d,k)=>{if(d.key!==k){d.key=k;d.lod=-1}};
 function assign(){
-  let n={blue:0,red:0},i=0;const pt=E.player.ch.team;if(me&&!document.body.classList.contains('lb-lobby'))setKey(me,E.teamMode&&pt==='red'?RED(0):'p0');
+  let n={blue:0,red:0},i=0;const pt=E.player.ch.team;if(me&&!document.body.classList.contains('lb-lobby'))setKey(me,E.teamMode&&pt==='red'?RED(0):BLUE(0));
   if(E.teamMode&&pt)n[pt]=1;if(me&&!me.rt){const r=me.model.mergeInfo.vcMaterial.userData.rim;me.rt=1;if(r){r.color.setHex(0x2f7fff).multiplyScalar(.12);r._base=r.color.clone();const l=me.model.mergeInfo.vcMaterial.userData.lite;l&&l.userData.rim&&l.userData.rim.color.copy(r.color)}}
   for(const d of dolls){if(!d.ch)continue;const t=E.teamMode&&d.ch.active?d.ch.team:(i%2?'blue':'red');const q=t==='blue'?(n.blue++)+(E.teamMode?0:1):n.red++;i++;
-    setKey(d,d.force||(t==='blue'?'p'+q%5:RED(q%5)));
+    setKey(d,d.force||(t==='blue'?BLUE(q%5):RED(q%5)));
     const r=d.model.mergeInfo.vcMaterial.userData.rim;if(r&&d.rt!==t){d.rt=t;r.color.setHex(t==='blue'?0x2f7fff:0xff3a2a).multiplyScalar(.2);r._base=r.color.clone();const l=d.model.mergeInfo.vcMaterial.userData.lite;l&&l.userData.rim&&l.userData.rim.color.copy(r.color)}}
 }
-window.ES_CHARS={dolls,me,setKey,assign,cast:Object.keys(CAST),red:RED,applyKey,kit:{Builder,ak,Geo,Attr,Tex,Mesh}};
+window.ES_CHARS={dolls,me,setKey,assign,cast:Object.keys(CAST),red:RED,blue:BLUE,applyKey,kit:{Builder,ak,Geo,Attr,Tex,Mesh}};
 assign();setInterval(assign,400);E.events.on('mapChange',assign);
 const FAR=MOBILE?11:32,upd=E.scene.updateMatrixWorld;
 E.scene.updateMatrixWorld=function(f){
@@ -15684,7 +15686,7 @@ E.scene.updateMatrixWorld=function(f){
 try{E.perf.precompile()}catch{}
 })();
 </script>
-<script src="/meshy-terrorista.js"></script>
+<script src="/meshy-personagens.js"></script>
 <style>/* v6.3: anúncios de multi-abate (DOUBLE / TRIPLE / QUADRA KILL / MANIAC) */
 #mk{position:absolute;left:50%;top:29%;transform:translateX(-50%);pointer-events:none;text-align:center;z-index:6;--c:#29f0d0;--c2:#c9fff5;--g:rgba(41,240,208,.55)}
 #mk[hidden]{display:none}
