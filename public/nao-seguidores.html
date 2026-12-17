@@ -72,6 +72,11 @@
   .rec{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;margin-top:8px}
   .rec b{text-align:right}
   .okc{color:var(--ok)} .warn{color:var(--acc2)}
+  .src{display:flex;gap:10px;align-items:flex-start;padding:9px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer;font-size:14px}
+  .src.on{border-color:var(--ok);background:#13241c}
+  .src input{accent-color:var(--ok);margin-top:3px;flex:none}
+  .src span{word-break:break-word}
+  .srch{font-size:12px;color:var(--mut);margin-top:8px;text-transform:uppercase;letter-spacing:.04em}
   #files{font-size:12px;color:var(--mut);margin-top:6px;word-break:break-word}
   footer{color:var(--mut);font-size:12px;text-align:center;margin-top:20px}
 </style>
@@ -129,6 +134,7 @@
       <button class="stat" data-tab="all"><b id="n-all">0</b><span>seguindo</span></button>
     </div>
 
+    <div class="card" id="srcs" hidden style="margin-top:12px"></div>
     <div class="card" id="check" style="margin-top:12px">
       <b>Conferência e diferença mútua</b>
       <div id="checkres"></div>
@@ -291,6 +297,10 @@
   /* ---------- extração de usuários ---------- */
   const lastSeg = href => { try { return decodeURIComponent(href.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()); } catch { return ''; } };
 
+  // nome de usuário do Instagram: letras, números, ponto e _ (até 30)
+  const USER = /^[a-z0-9._]{1,30}$/i;
+  const pickUser = (...c) => { for (const x of c) { const v = (x || '').trim().replace(/^@/, ''); if (USER.test(v)) return v; } return ''; };
+
   function fromJSON(data) {
     let kind = null, items = data;
     if (Array.isArray(data)) kind = 'followers';
@@ -299,7 +309,7 @@
     else return null;
     const users = [];
     for (const it of items) for (const s of (it.string_list_data || [])) {
-      const u = s.value || it.title || lastSeg(s.href || '');
+      const u = pickUser(s.value, it.title, lastSeg(s.href || ''));
       if (u) users.push({ u, t: +s.timestamp || 0 });   // timestamp = quando você seguiu / passou a seguir
     }
     return { kind, users };
@@ -310,44 +320,89 @@
     const kind = /^followers/.test(base) ? 'followers' : /^following/.test(base) ? 'following' : null;
     if (!kind) return null;
     const doc = new DOMParser().parseFromString(text, 'text/html');
+    // o texto do link pode ser o nome OU a URL inteira (exportação nova): usa o que for um nome válido
     const users = [...doc.querySelectorAll('a[href*="instagram.com"]')]
-      .map(a => (a.textContent || '').trim() || lastSeg(a.href)).filter(Boolean).map(u => ({ u, t: 0 }));
+      .map(a => pickUser(a.textContent, lastSeg(a.getAttribute('href') || ''))).filter(Boolean).map(u => ({ u, t: 0 }));
     return { kind, users };
   }
 
-  function ingest(name, text) {
+  /* Cada exportação/conta é um GRUPO separado (ZIP + pasta). Nunca somamos grupos diferentes:
+     somar um ZIP antigo com um novo, ou duas contas, inflava o "seguindo". */
+  let groups = new Map(), pick = { fg: null, fr: null, manual: false };
+
+  function ingest(name, text, gkey, glabel) {
     const base = name.split('/').pop().toLowerCase();
     // ignora listas que não são seguidores/seguindo
     if (/pending|recent|close_friends|blocked|unfollowed|recently|removed|hashtags|custom/.test(base)) return false;
     let r = null;
     try { r = /\.json$/i.test(base) ? fromJSON(JSON.parse(text)) : fromHTML(name, text); } catch { return false; }
     if (!r || !r.users.length) return false;
-    const target = r.kind === 'followers' ? followers : following;
-    r.users.forEach(x => target.set(x.u.toLowerCase(), { n: x.u, t: x.t }));
-    readLog.push(`${base} (${r.users.length})`);
+    if (!groups.has(gkey)) groups.set(gkey, { key: gkey, label: glabel, fg: new Map(), fr: new Map(), files: [] });
+    const g = groups.get(gkey), target = r.kind === 'followers' ? g.fr : g.fg;
+    r.users.forEach(x => { const k = x.u.toLowerCase(), o = target.get(k); if (!o || x.t > o.t) target.set(k, { n: x.u, t: x.t }); });
+    g.files.push(`${base} (${r.users.length})`);
     return true;
+  }
+
+  const latest = m => { let t = 0; for (const v of m.values()) if (v.t > t) t = v.t; return t; };
+  // escolhe a lista mais próxima do número informado; empate → a mais recente
+  const closest = (list, size, want) => list.slice().sort((a, b) =>
+    (want ? Math.abs(size(a) - want) - Math.abs(size(b) - want) : 0) || latest(b.fg.size ? b.fg : b.fr) - latest(a.fg.size ? a.fg : a.fr))[0];
+
+  function applyPick() {
+    const G = [...groups.values()], gFg = G.filter(g => g.fg.size), gFr = G.filter(g => g.fr.size);
+    if (!pick.manual || !groups.has(pick.fg)) pick.fg = (closest(gFg, g => g.fg.size, +$('#nfg').value) || {}).key;
+    const fgG = groups.get(pick.fg);
+    if (!pick.manual || !groups.has(pick.fr)) pick.fr = fgG && fgG.fr.size ? fgG.key : (closest(gFr, g => g.fr.size, +$('#nfr').value) || {}).key;
+    following = fgG ? fgG.fg : new Map();
+    followers = groups.has(pick.fr) ? groups.get(pick.fr).fr : new Map();
+    readLog = G.map(g => `${g.label}: ${g.files.join(', ')}`);
+    // painel de escolha só aparece quando há mais de uma lista
+    const box = $('#srcs');
+    if (gFg.length > 1 || gFr.length > 1) {
+      const opt = (g, kind) => {
+        const m = kind === 'fg' ? g.fg : g.fr, on = pick[kind] === g.key, t = latest(m);
+        return `<label class="src${on ? ' on' : ''}"><input type="radio" name="${kind}" value="${esc(g.key)}" ${on ? 'checked' : ''}>
+          <span><b>${m.size}</b> ${kind === 'fg' ? 'seguindo' : 'seguidores'} — ${esc(g.label)}${t ? ` · até ${fmt(t)}` : ''}</span></label>`;
+      };
+      box.innerHTML = `<b>Encontrei ${Math.max(gFg.length, gFr.length)} exportações/contas diferentes</b>
+        <div style="color:var(--mut);font-size:13px;margin:2px 0 8px">Elas <u>não</u> são somadas. Escolhi a lista mais próxima dos números que você digitou — toque para trocar.</div>
+        ${gFg.length > 1 ? '<div class="srch">Seguindo</div>' + gFg.map(g => opt(g, 'fg')).join('') : ''}
+        ${gFr.length > 1 ? '<div class="srch">Seguidores</div>' + gFr.map(g => opt(g, 'fr')).join('') : ''}`;
+      box.hidden = false;
+    } else box.hidden = true;
   }
 
   async function handleFiles(files) {
     followers = new Map(); following = new Map(); readLog = []; shown = 30;
+    groups = new Map(); pick = { fg: null, fr: null, manual: false };
     say('Lendo arquivos…');
-    let used = 0, zipEmpty = -1;
+    let used = 0, zipEmpty = -1; const loose = {};
     try {
       for (const f of files) {
         if (/\.zip$/i.test(f.name)) {
           const found = await readZip(f);
-          for (const e of found) if (ingest(e.name, e.text)) used++;
+          for (const e of found) {
+            const dir = e.name.includes('/') ? e.name.slice(0, e.name.lastIndexOf('/')) : '';
+            const top = dir.split('/')[0];
+            const label = f.name + (top && !/^(connections|followers_and_following)$/i.test(top) ? ' › ' + top : '');
+            if (ingest(e.name, e.text, f.name + '|' + dir, label)) used++;
+          }
           if (!found.length) zipEmpty = found.total;
-        } else if (ingest(f.name, await f.text())) used++;
+        } else {
+          // arquivos soltos: um segundo following.json (ou followers_1.json) vira outra lista, não soma
+          const bn = f.name.toLowerCase(), n = (loose[bn] = (loose[bn] || 0) + 1) - 1;
+          if (ingest(f.name, await f.text(), 'soltos' + n, n ? `arquivos selecionados (${n + 1}º conjunto)` : 'arquivos selecionados')) used++;
+        }
       }
     } catch (err) { return say('Erro: ' + err.message, 'err'); }
+    applyPick();
     if (!followers.size || !following.size) {
       $('#results').style.display = 'none';
       if (zipEmpty >= 0 && !used) return say(`Esse ZIP tem ${zipEmpty} arquivos, mas nenhum de <b>seguidores/seguindo</b>. No Instagram, peça o download marcando só “Seguidores e seguindo”, formato JSON.`, 'err');
       return say(`Não achei ${!followers.size ? '<b>seguidores</b> (followers_1.json)' : ''}${!followers.size && !following.size ? ' nem ' : ''}${!following.size ? '<b>seguindo</b> (following.json)' : ''}. Selecione o ZIP completo ou os dois arquivos.`, 'err');
     }
-    say(`✓ ${followers.size} seguidores · ${following.size} seguindo (total no arquivo)`, 'ok');
-    $('#files').textContent = 'Arquivos lidos: ' + readLog.join(', ');
+    say(`✓ ${followers.size} seguidores · ${following.size} seguindo`, 'ok');
     $('#results').style.display = 'block';
     render();
   }
@@ -395,6 +450,7 @@
       </li>`;
     }).join('') : `<div class="empty">Ninguém aqui ${periodTxt()} 🎉${days ? '<br><small>Toque em “Tudo” para ver o histórico completo.</small>' : ''}</div>`;
     $('#more').hidden = current.length <= shown;
+    $('#files').innerHTML = 'Arquivos lidos:<br>' + readLog.map(esc).join('<br>');
     updateCheck();
     $('#more').textContent = `Mostrar mais (${current.length - shown} restantes)`;
   }
@@ -440,8 +496,15 @@
 
   /* ---------- eventos ---------- */
   ['#nfg', '#nfr'].forEach(id => $(id).addEventListener('input', () => {
-    $(id).classList.remove('bad'); syncLock(); if (following.size) updateCheck();
+    $(id).classList.remove('bad'); syncLock();
+    if (groups.size) { applyPick(); shown = 30; render(); }
   }));
+  $('#srcs').addEventListener('change', e => {
+    if (e.target.name !== 'fg' && e.target.name !== 'fr') return;
+    pick[e.target.name] = e.target.value; pick.manual = true;
+    if (e.target.name === 'fg' && groups.get(e.target.value).fr.size) pick.fr = e.target.value;  // mesma exportação
+    applyPick(); shown = 30; render();
+  });
   drop.addEventListener('click', e => { if (needNums()) e.preventDefault(); });   // bloqueia o seletor até informar os números
   syncLock();
   fileIn.addEventListener('change', async () => {
