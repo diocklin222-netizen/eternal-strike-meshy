@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Não Seguidores</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#181b22; --line:#262a33; --txt:#eceef2; --mut:#8b91a0;
+    --acc:#ff4f7b; --acc2:#ffb347; --ok:#3ecf8e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+  main{max-width:720px;margin:0 auto}
+  h1{font-size:24px;margin:8px 0 2px}
+  h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--mut);margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  #drop{border:2px dashed #3a3f4c;text-align:center;padding:28px 16px;cursor:pointer;transition:.15s}
+  #drop.over{border-color:var(--acc);background:#20161b}
+  #drop b{display:block;font-size:17px;margin-bottom:4px}
+  #drop small{color:var(--mut)}
+  .btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  .btn:active{transform:scale(.97)}
+  details summary{cursor:pointer;color:var(--acc2);font-weight:600}
+  details ol{margin:10px 0 0;padding-left:20px;color:var(--mut)}
+  details li{margin:4px 0}
+  #status{margin-top:10px;font-size:13px;color:var(--mut);min-height:18px}
+  #status .err{color:#ff6b6b}
+  #status .ok{color:var(--ok)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;
+    font:inherit;color:inherit}
+  .stat.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+  .stat b{display:block;font-size:22px}
+  .stat span{font-size:11px;color:var(--mut)}
+  .tools{display:flex;gap:8px;margin:14px 0 8px;flex-wrap:wrap}
+  .tools input[type=search]{flex:1;min-width:140px;background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;color:var(--txt);font:inherit}
+  ul{list-style:none;margin:0;padding:0}
+  li.u{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+  li.u .av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));
+    display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
+  li.u a{color:var(--txt);text-decoration:none;font-weight:600;word-break:break-all;flex:1}
+  li.u a:hover{color:var(--acc)}
+  li.u small{display:block;color:var(--mut);font-weight:400}
+  li.u.done a{opacity:.4;text-decoration:line-through}
+  li.u input{width:20px;height:20px;accent-color:var(--ok);flex:none}
+  .empty{color:var(--mut);text-align:center;padding:24px}
+  #results{display:none}
+  footer{color:var(--mut);font-size:12px;text-align:center;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Não <span>Seguidores</span></h1>
+  <p class="sub">Descubra quem você segue e não segue você de volta. Tudo roda no seu aparelho — nada é enviado para internet.</p>
+
+  <div class="card" id="drop" tabindex="0" role="button" aria-label="Selecionar arquivos">
+    <b>📂 Toque para escolher o ZIP (ou os arquivos)</b>
+    <small>Aceita o .zip do Instagram, ou <code>followers_1.json</code> + <code>following.json</code> (também em .html)</small>
+    <input id="file" type="file" multiple accept=".zip,.json,.html,.htm" hidden>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Como baixar meus dados do Instagram?</summary>
+      <ol>
+        <li>Instagram → <b>Configurações</b> → <b>Central de Contas</b>.</li>
+        <li><b>Suas informações e permissões</b> → <b>Baixar suas informações</b>.</li>
+        <li>Escolha <b>Baixar ou transferir informações</b> → sua conta → <b>Algumas das suas informações</b>.</li>
+        <li>Marque só <b>Seguidores e seguindo</b>.</li>
+        <li>Formato: <b>JSON</b> (ou HTML), intervalo <b>Todo o período</b>, e envie para seu e-mail.</li>
+        <li>Quando chegar o e-mail, baixe o .zip e escolha-o aqui em cima.</li>
+      </ol>
+    </details>
+  </div>
+
+  <section id="results">
+    <div class="stats">
+      <button class="stat on" data-tab="nonfollowers"><b id="n-non">0</b><span>não te seguem</span></button>
+      <button class="stat" data-tab="fans"><b id="n-fans">0</b><span>você não segue</span></button>
+      <button class="stat" data-tab="mutual"><b id="n-mut">0</b><span>mútuos</span></button>
+      <button class="stat" data-tab="all"><b id="n-all">0</b><span>seguindo</span></button>
+    </div>
+
+    <div class="tools">
+      <input type="search" id="q" placeholder="Buscar usuário…" autocomplete="off" autocapitalize="off">
+      <button class="btn ghost" id="copy">Copiar</button>
+      <button class="btn" id="csv">Baixar CSV</button>
+    </div>
+    <div class="card" style="padding:6px 12px"><ul id="list"></ul></div>
+  </section>
+
+  <footer>Marcações ✓ ficam salvas neste navegador.</footer>
+</main>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const drop = $('#drop'), fileIn = $('#file'), status = $('#status');
+  let followers = new Map(), following = new Map();   // chave minúscula -> nome original
+  let tab = 'nonfollowers';
+  const doneKey = 'ns_done_v1';
+  let done = new Set(JSON.parse(localStorage.getItem(doneKey) || '[]'));
+
+  const say = (msg, cls) => status.innerHTML = cls ? `<span class="${cls}">${msg}</span>` : msg;
+
+  /* ---------- leitura de ZIP (sem bibliotecas) ---------- */
+  async function readZip(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let e = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--)
+      if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('ZIP inválido');
+    const count = dv.getUint16(e + 10, true);
+    let p = dv.getUint32(e + 16, true);
+    const out = [], dec = new TextDecoder();
+    for (let n = 0; n < count; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const lho = dv.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+      p += 46 + nl + xl + cl;
+      if (name.endsWith('/') || !/\.(json|html?)$/i.test(name) || !/follow/i.test(name)) continue;
+      const dstart = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+      const raw = u8.subarray(dstart, dstart + csize);
+      let bytes;
+      if (method === 0) bytes = raw;
+      else if (method === 8) {
+        const ds = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        bytes = new Uint8Array(await new Response(ds).arrayBuffer());
+      } else continue;
+      out.push({ name, text: dec.decode(bytes) });
+    }
+    return out;
+  }
+
+  /* ---------- extração de usuários ---------- */
+  const lastSeg = href => { try { return decodeURIComponent(href.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()); } catch { return ''; } };
+
+  function fromJSON(data) {
+    let kind = null, items = data;
+    if (Array.isArray(data)) kind = 'followers';
+    else if (data && data.relationships_following) { kind = 'following'; items = data.relationships_following; }
+    else if (data && data.relationships_followers) { kind = 'followers'; items = data.relationships_followers; }
+    else return null;
+    const users = [];
+    for (const it of items) for (const s of (it.string_list_data || [])) {
+      const u = s.value || it.title || lastSeg(s.href || '');
+      if (u) users.push(u);
+    }
+    return { kind, users };
+  }
+
+  function fromHTML(name, text) {
+    const base = name.split('/').pop().toLowerCase();
+    const kind = /^followers/.test(base) ? 'followers' : /^following/.test(base) ? 'following' : null;
+    if (!kind) return null;
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const users = [...doc.querySelectorAll('a[href*="instagram.com"]')]
+      .map(a => (a.textContent || '').trim() || lastSeg(a.href)).filter(Boolean);
+    return { kind, users };
+  }
+
+  function ingest(name, text) {
+    const base = name.split('/').pop().toLowerCase();
+    // ignora listas que não são seguidores/seguindo
+    if (/pending|recent|close_friends|blocked|unfollowed|recently|removed|hashtags|custom/.test(base)) return false;
+    let r = null;
+    try { r = /\.json$/i.test(base) ? fromJSON(JSON.parse(text)) : fromHTML(name, text); } catch { return false; }
+    if (!r || !r.users.length) return false;
+    const target = r.kind === 'followers' ? followers : following;
+    r.users.forEach(u => target.set(u.toLowerCase(), u));
+    return true;
+  }
+
+  async function handleFiles(files) {
+    followers = new Map(); following = new Map();
+    say('Lendo arquivos…');
+    let used = 0;
+    try {
+      for (const f of files) {
+        if (/\.zip$/i.test(f.name)) {
+          for (const e of await readZip(await f.arrayBuffer())) if (ingest(e.name, e.text)) used++;
+        } else if (ingest(f.name, await f.text())) used++;
+      }
+    } catch (err) { return say('Erro: ' + err.message, 'err'); }
+    if (!followers.size || !following.size) {
+      $('#results').style.display = 'none';
+      return say(`Não achei ${!followers.size ? '<b>seguidores</b> (followers_1.json)' : ''}${!followers.size && !following.size ? ' nem ' : ''}${!following.size ? '<b>seguindo</b> (following.json)' : ''}. Selecione o ZIP completo ou os dois arquivos.`, 'err');
+    }
+    say(`✓ ${followers.size} seguidores · ${following.size} seguindo`, 'ok');
+    $('#results').style.display = 'block';
+    render();
+  }
+
+  /* ---------- listas ---------- */
+  function getLists() {
+    const non = [], fans = [], mut = [], all = [];
+    for (const [k, v] of following) { all.push(v); (followers.has(k) ? mut : non).push(v); }
+    for (const [k, v] of followers) if (!following.has(k)) fans.push(v);
+    const s = a => a.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    return { nonfollowers: s(non), fans: s(fans), mutual: s(mut), all: s(all) };
+  }
+
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let current = [];
+
+  function render() {
+    const L = getLists();
+    $('#n-non').textContent = L.nonfollowers.length;
+    $('#n-fans').textContent = L.fans.length;
+    $('#n-mut').textContent = L.mutual.length;
+    $('#n-all').textContent = L.all.length;
+    document.querySelectorAll('.stat').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    const q = $('#q').value.trim().toLowerCase();
+    current = L[tab].filter(u => u.toLowerCase().includes(q));
+    $('#list').innerHTML = current.length ? current.map(u => {
+      const k = u.toLowerCase(), d = done.has(k);
+      return `<li class="u${d ? ' done' : ''}">
+        <div class="av">${esc(u[0].toUpperCase())}</div>
+        <a href="https://www.instagram.com/${encodeURIComponent(u)}/" target="_blank" rel="noopener">@${esc(u)}</a>
+        <input type="checkbox" data-u="${esc(k)}" ${d ? 'checked' : ''} title="Marcar como feito">
+      </li>`;
+    }).join('') : '<div class="empty">Ninguém aqui 🎉</div>';
+  }
+
+  /* ---------- eventos ---------- */
+  drop.addEventListener('click', e => { if (e.target !== fileIn) fileIn.click(); });
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileIn.click(); });
+  fileIn.addEventListener('change', () => fileIn.files.length && handleFiles([...fileIn.files]));
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => e.dataTransfer.files.length && handleFiles([...e.dataTransfer.files]));
+
+  document.querySelectorAll('.stat').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
+  $('#q').addEventListener('input', render);
+  $('#list').addEventListener('change', e => {
+    const k = e.target.dataset.u; if (!k) return;
+    e.target.checked ? done.add(k) : done.delete(k);
+    localStorage.setItem(doneKey, JSON.stringify([...done]));
+    e.target.closest('li').classList.toggle('done', e.target.checked);
+  });
+
+  $('#copy').addEventListener('click', async () => {
+    const txt = current.map(u => '@' + u).join('\n');
+    try { await navigator.clipboard.writeText(txt); say(`Copiados ${current.length} usuários`, 'ok'); }
+    catch { say('Não consegui copiar — use o CSV.', 'err'); }
+  });
+  $('#csv').addEventListener('click', () => {
+    const csv = 'usuario,link\n' + current.map(u => `${u},https://www.instagram.com/${u}/`).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `instagram_${tab}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  window.__ns = { handleFiles }; // útil para testes
+})();
+</script>
+</body>
+</html>
