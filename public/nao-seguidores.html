@@ -64,6 +64,14 @@
   li.u .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222}
   li.u small.dt{display:block;color:var(--mut);font-weight:400;font-size:12px}
   #more{display:block;width:100%;margin-top:6px}
+  .nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .nums label{display:block;font-size:12px;color:var(--mut)}
+  .nums input{width:100%;margin-top:4px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:20px;font-weight:700;text-align:center}
+  .nums input.bad{border-color:#ff6b6b}
+  #drop.locked{opacity:.45}
+  .rec{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;margin-top:8px}
+  .rec b{text-align:right}
+  .okc{color:var(--ok)} .warn{color:var(--acc2)}
   #files{font-size:12px;color:var(--mut);margin-top:6px;word-break:break-word}
   footer{color:var(--mut);font-size:12px;text-align:center;margin-top:20px}
 </style>
@@ -73,8 +81,17 @@
   <h1>Não <span>Seguidores</span></h1>
   <p class="sub">Descubra quem você segue e não segue você de volta. A análise dos seus arquivos roda só no seu aparelho. Apenas as <b>fotos de perfil</b> vêm da internet (dá para desligar).</p>
 
-  <label class="card" id="drop" for="file">
-    <span class="btn">📂 Escolher o arquivo ZIP</span>
+  <div class="card" id="counts">
+    <b>1. Informe os números do seu perfil agora</b>
+    <div style="color:var(--mut);font-size:13px;margin-top:2px">Abra seu perfil no Instagram e digite os dois números. O app usa isso para conferir se o arquivo está completo e atualizado.</div>
+    <div class="nums">
+      <label>Quantas pessoas você segue<input id="nfg" type="number" inputmode="numeric" min="0" placeholder="ex.: 810"></label>
+      <label>Quantas pessoas te seguem<input id="nfr" type="number" inputmode="numeric" min="0" placeholder="ex.: 520"></label>
+    </div>
+  </div>
+
+  <label class="card locked" id="drop" for="file">
+    <span class="btn">📂 2. Escolher o arquivo ZIP</span>
     <small>Pode ser o .zip do Instagram ou os arquivos <code>followers_1.json</code> + <code>following.json</code> (também em .html)</small>
     <input id="file" type="file" multiple>
     <div id="status"></div>
@@ -112,11 +129,16 @@
       <button class="stat" data-tab="all"><b id="n-all">0</b><span>seguindo</span></button>
     </div>
 
+    <div class="card" id="check" style="margin-top:12px">
+      <b>Conferência e diferença mútua</b>
+      <div id="checkres"></div>
+      <div id="asof" style="color:var(--mut);font-size:12px;margin-top:8px"></div>
+    </div>
     <div class="chips" id="chips">
       <button class="chip" data-days="30">30 dias</button>
       <button class="chip" data-days="180">6 meses</button>
-      <button class="chip on" data-days="365">1 ano</button>
-      <button class="chip" data-days="0">Tudo</button>
+      <button class="chip" data-days="365">1 ano</button>
+      <button class="chip on" data-days="0">Tudo</button>
     </div>
     <div class="tools">
       <input type="search" id="q" placeholder="Buscar usuário…" autocomplete="off" autocapitalize="off">
@@ -137,7 +159,7 @@
   const $ = s => document.querySelector(s);
   const drop = $('#drop'), fileIn = $('#file'), status = $('#status');
   let followers = new Map(), following = new Map(), readLog = [];
-  let days = 365, shown = 30;   // chave minúscula -> nome original
+  let days = 0, shown = 30;   // chave minúscula -> nome original
   let tab = 'nonfollowers';
   const doneKey = 'ns_done_v1';
   let done = new Set(JSON.parse(localStorage.getItem(doneKey) || '[]'));
@@ -339,12 +361,12 @@
     const non = [], fans = [], mut = [], all = [];
     for (const [k, v] of following) { all.push(v); (followers.has(k) ? mut : non).push(v); }
     for (const [k, v] of followers) if (!following.has(k)) fans.push(v);
-    const s = a => a.filter(inPeriod).sort((x, y) => (y.t - x.t) || x.n.toLowerCase().localeCompare(y.n.toLowerCase()));
+    const s = a => a.sort((x, y) => (y.t - x.t) || x.n.toLowerCase().localeCompare(y.n.toLowerCase()));
     return { nonfollowers: s(non), fans: s(fans), mutual: s(mut), all: s(all) };
   }
 
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const periodTxt = () => days === 0 ? 'de todo o período' : days === 30 ? 'dos últimos 30 dias' : days === 180 ? 'dos últimos 6 meses' : 'do último ano';
+  const periodTxt = () => days === 0 ? 'no total' : days === 30 ? 'dos últimos 30 dias' : days === 180 ? 'dos últimos 6 meses' : 'do último ano';
   let current = [];
 
   function render() {
@@ -353,13 +375,13 @@
     if (!dated) days = 0;                       // arquivos HTML não trazem data legível
     document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.days === days));
     const L = getLists();
-    $('#n-non').textContent = L.nonfollowers.length;
+    $('#n-non').textContent = L.nonfollowers.length;     // totais reais, nunca filtrados por período
     $('#n-fans').textContent = L.fans.length;
     $('#n-mut').textContent = L.mutual.length;
     $('#n-all').textContent = L.all.length;
     document.querySelectorAll('.stat').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     const q = $('#q').value.trim().toLowerCase(), hide = $('#hidedone').checked;
-    const base = L[tab].filter(x => x.n.toLowerCase().includes(q));
+    const base = L[tab].filter(x => inPeriod(x) && x.n.toLowerCase().includes(q));
     const hidden = hide ? base.filter(x => done.has(x.n.toLowerCase())).length : 0;
     current = hide ? base.filter(x => !done.has(x.n.toLowerCase())) : base;
     $('#sum').textContent = `${current.length} ${periodTxt()}` + (hidden ? ` · ${hidden} marcados ocultos` : '');
@@ -373,16 +395,62 @@
       </li>`;
     }).join('') : `<div class="empty">Ninguém aqui ${periodTxt()} 🎉${days ? '<br><small>Toque em “Tudo” para ver o histórico completo.</small>' : ''}</div>`;
     $('#more').hidden = current.length <= shown;
+    updateCheck();
     $('#more').textContent = `Mostrar mais (${current.length - shown} restantes)`;
   }
 
+  const numsOk = () => +$('#nfg').value > 0 && +$('#nfr').value > 0;
+  function syncLock() { drop.classList.toggle('locked', !numsOk()); }
+  function needNums() {            // trava: sem os dois números não abre o seletor
+    if (numsOk()) return false;
+    ['#nfg', '#nfr'].forEach(id => $(id).classList.toggle('bad', !(+$(id).value > 0)));
+    say('Preencha primeiro <b>quantos você segue</b> e <b>quantos te seguem</b> (números do seu perfil).', 'err');
+    const first = [$('#nfg'), $('#nfr')].find(i => !(+i.value > 0)); first && first.focus();
+    return true;
+  }
+
+  function updateCheck() {
+    let mx = 0; for (const m of [following, followers]) for (const v of m.values()) if (v.t > mx) mx = v.t;
+    const L = getLists(), n = {
+      mut: L.mutual.length, non: L.nonfollowers.length, fans: L.fans.length
+    };
+    const ig = +$('#nfg').value, ir = +$('#nfr').value, TOL = 3;
+    const row = (label, file, informed) => {
+      const d = file - informed, good = Math.abs(d) <= TOL;
+      return `<span>${label}</span><b class="${good ? 'okc' : 'warn'}">${file} no arquivo · você informou ${informed} · ${good ? '✓ bate' : '⚠ ' + (d > 0 ? '+' : '') + d}</b>`;
+    };
+    const dFg = following.size - ig, dFr = followers.size - ir;
+    let html = '<div class="rec">' +
+      row('Seguindo', following.size, ig) + row('Seguidores', followers.size, ir) + '</div>';
+    if (Math.abs(dFg) > TOL || Math.abs(dFr) > TOL) {
+      const why = [];
+      if (dFg > TOL) why.push(`o arquivo tem ${dFg} perfis a mais que você segue — pode incluir quem você já deixou de seguir ou perfis que mudaram de nome`);
+      if (dFg < -TOL) why.push(`faltam ${-dFg} perfis seguidos — você seguiu depois de baixar o arquivo`);
+      if (dFr > TOL) why.push(`o arquivo tem ${dFr} seguidores a mais — alguns já te deixaram de seguir`);
+      if (dFr < -TOL) why.push(`faltam ${-dFr} seguidores — chegaram depois de baixar o arquivo (ou é só o followers_1: use o ZIP completo)`);
+      html += `<div class="warn" style="margin-top:8px;font-size:13px">⚠ Diferença encontrada: ${why.join('; ')}. Para dados atuais, baixe um arquivo novo no Instagram. Os resultados abaixo valem para a data do arquivo.</div>`;
+    } else html += '<div class="okc" style="margin-top:8px;font-size:13px">✓ O arquivo bate com o seu perfil. A análise abaixo é confiável.</div>';
+    html += `<div class="rec" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      <span>🤝 Seguem um ao outro (mútuos)</span><b>${n.mut}</b>
+      <span>➡️ Você segue e <u>não te seguem</u></span><b>${n.non}</b>
+      <span>⬅️ Te seguem e você <u>não segue</u></span><b>${n.fans}</b></div>`;
+    $('#checkres').innerHTML = html;
+    $('#asof').textContent = (mx ? `Atividade mais recente no arquivo: ${fmt(mx)}. ` : '') + 'O Instagram não permite ver em tempo real: para atualizar, baixe um arquivo novo.';
+  }
+
   /* ---------- eventos ---------- */
+  ['#nfg', '#nfr'].forEach(id => $(id).addEventListener('input', () => {
+    $(id).classList.remove('bad'); syncLock(); if (following.size) updateCheck();
+  }));
+  drop.addEventListener('click', e => { if (needNums()) e.preventDefault(); });   // bloqueia o seletor até informar os números
+  syncLock();
   fileIn.addEventListener('change', async () => {
     const files = [...fileIn.files];
     if (files.length) await handleFiles(files);
     fileIn.value = '';            // permite escolher o mesmo arquivo de novo
   });
   $('#pgo').addEventListener('click', () => {
+    if (needNums()) return;
     const f = $('#pf').value.trim(), g = $('#pg').value.trim();
     const ext = t => /^[\[{]/.test(t) ? 'json' : 'html';
     const files = [];
@@ -392,7 +460,7 @@
   });
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', e => e.dataTransfer && e.dataTransfer.files.length && handleFiles([...e.dataTransfer.files]));
+  drop.addEventListener('drop', e => e.dataTransfer && e.dataTransfer.files.length && !needNums() && handleFiles([...e.dataTransfer.files]));
 
   document.querySelectorAll('.stat').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; shown = 30; render(); }));
   document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { days = +c.dataset.days; shown = 30; render(); }));
