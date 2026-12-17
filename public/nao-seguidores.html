@@ -207,33 +207,42 @@
     return inflateRaw(raw);
   }
 
-  /* ---------- leitura de ZIP (sem bibliotecas) ---------- */
-  async function readZip(buf) {
-    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  /* ---------- leitura de ZIP (sem bibliotecas) ----------
+     Lê só o índice do ZIP e os arquivos de seguidores/seguindo, usando slice():
+     funciona mesmo com ZIPs de vários GB, sem carregar o arquivo inteiro na memória. */
+  async function readZip(file) {
+    const rd = async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
+    const size = file.size;
+    if (size < 22) throw new Error('arquivo vazio ou não é um ZIP');
+    const tailLen = Math.min(size, 65557), tail = await rd(size - tailLen, size);
+    const tdv = new DataView(tail.buffer);
     let e = -1;
-    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--)
-      if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
-    if (e < 0) throw new Error('ZIP inválido');
-    const count = dv.getUint16(e + 10, true);
-    let p = dv.getUint32(e + 16, true);
-    const out = [], dec = new TextDecoder();
+    for (let i = tailLen - 22; i >= 0; i--) if (tdv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('não é um ZIP válido (ou está incompleto)');
+    const count = tdv.getUint16(e + 10, true), cdSize = tdv.getUint32(e + 12, true), cdOff = tdv.getUint32(e + 16, true);
+    if (count === 0xffff || cdOff === 0xffffffff) throw new Error('ZIP64 não suportado — exporte só "Seguidores e seguindo"');
+    const cd = await rd(cdOff, cdOff + cdSize), dv = new DataView(cd.buffer), dec = new TextDecoder();
+    const out = []; let p = 0, total = 0;
     for (let n = 0; n < count; n++) {
-      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      if (p + 46 > cd.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      total++;
       const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
       const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
       const lho = dv.getUint32(p + 42, true);
-      const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+      const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
       p += 46 + nl + xl + cl;
       if (name.endsWith('/') || !/\.(json|html?)$/i.test(name) || !/follow/i.test(name)) continue;
-      const dstart = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
-      const raw = u8.subarray(dstart, dstart + csize);
+      if (csize > 200 * 1024 * 1024) continue;
+      const lh = new DataView((await rd(lho, lho + 30)).buffer);
+      const dstart = lho + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+      const raw = await rd(dstart, dstart + csize);
       let bytes;
       if (method === 0) bytes = raw;
-      else if (method === 8) {
-        bytes = await inflate(raw);
-      } else continue;
+      else if (method === 8) bytes = await inflate(raw);
+      else continue;
       out.push({ name, text: dec.decode(bytes) });
     }
+    out.total = total;
     return out;
   }
 
@@ -279,16 +288,19 @@
   async function handleFiles(files) {
     followers = new Map(); following = new Map();
     say('Lendo arquivos…');
-    let used = 0;
+    let used = 0, zipEmpty = -1;
     try {
       for (const f of files) {
         if (/\.zip$/i.test(f.name)) {
-          for (const e of await readZip(await f.arrayBuffer())) if (ingest(e.name, e.text)) used++;
+          const found = await readZip(f);
+          for (const e of found) if (ingest(e.name, e.text)) used++;
+          if (!found.length) zipEmpty = found.total;
         } else if (ingest(f.name, await f.text())) used++;
       }
     } catch (err) { return say('Erro: ' + err.message, 'err'); }
     if (!followers.size || !following.size) {
       $('#results').style.display = 'none';
+      if (zipEmpty >= 0 && !used) return say(`Esse ZIP tem ${zipEmpty} arquivos, mas nenhum de <b>seguidores/seguindo</b>. No Instagram, peça o download marcando só “Seguidores e seguindo”, formato JSON.`, 'err');
       return say(`Não achei ${!followers.size ? '<b>seguidores</b> (followers_1.json)' : ''}${!followers.size && !following.size ? ' nem ' : ''}${!following.size ? '<b>seguindo</b> (following.json)' : ''}. Selecione o ZIP completo ou os dois arquivos.`, 'err');
     }
     say(`✓ ${followers.size} seguidores · ${following.size} seguindo`, 'ok');
@@ -356,11 +368,13 @@
 
   $('#copy').addEventListener('click', async () => {
     const txt = current.map(u => '@' + u).join('\n');
+    if (window.Android && Android.copy) { Android.copy(txt); return say(`Copiados ${current.length} usuários`, 'ok'); }
     try { await navigator.clipboard.writeText(txt); say(`Copiados ${current.length} usuários`, 'ok'); }
     catch { say('Não consegui copiar — use o CSV.', 'err'); }
   });
   $('#csv').addEventListener('click', () => {
     const csv = 'usuario,link\n' + current.map(u => `${u},https://www.instagram.com/${u}/`).join('\n');
+    if (window.Android && Android.saveText) return Android.saveText(`instagram_${tab}.csv`, '\ufeff' + csv);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `instagram_${tab}.csv`; a.click();

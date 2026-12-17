@@ -32,3 +32,8 @@ public/meshy-studio.html  gerador de modelos (texto/imagem → 3D)
 server.js                 servidor + proxy do Meshy
 assets/models/            .glb gerados
 ```
+
+## App Android — Não Seguidores
+
+`android/nao-seguidores.apk` é um instalador do `public/nao-seguidores.html` (WebView com seletor de arquivos nativo).
+Para gerar de novo: `android/build.sh` (precisa de `aapt apksigner zipalign libandroid-23-java dalvik-exchange default-jdk-headless`).
