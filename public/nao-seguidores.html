@@ -18,7 +18,10 @@
   h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
   .sub{color:var(--mut);margin:0 0 18px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-  #drop{border:2px dashed #3a3f4c;text-align:center;padding:28px 16px;cursor:pointer;transition:.15s}
+  #drop{display:block;border:2px dashed #3a3f4c;text-align:center;padding:28px 16px;cursor:pointer;transition:.15s;-webkit-tap-highlight-color:transparent}
+  #file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+  #drop .btn{display:inline-block;margin:6px 0 10px;padding:12px 20px;font-size:16px}
+  textarea{width:100%;min-height:90px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px ui-monospace,monospace;margin:6px 0}
   #drop.over{border-color:var(--acc);background:#20161b}
   #drop b{display:block;font-size:17px;margin-bottom:4px}
   #drop small{color:var(--mut)}
@@ -59,11 +62,21 @@
   <h1>Não <span>Seguidores</span></h1>
   <p class="sub">Descubra quem você segue e não segue você de volta. Tudo roda no seu aparelho — nada é enviado para internet.</p>
 
-  <div class="card" id="drop" tabindex="0" role="button" aria-label="Selecionar arquivos">
-    <b>📂 Toque para escolher o ZIP (ou os arquivos)</b>
-    <small>Aceita o .zip do Instagram, ou <code>followers_1.json</code> + <code>following.json</code> (também em .html)</small>
-    <input id="file" type="file" multiple accept=".zip,.json,.html,.htm" hidden>
+  <label class="card" id="drop" for="file">
+    <span class="btn">📂 Escolher o arquivo ZIP</span>
+    <small>Pode ser o .zip do Instagram ou os arquivos <code>followers_1.json</code> + <code>following.json</code> (também em .html)</small>
+    <input id="file" type="file" multiple>
     <div id="status"></div>
+  </label>
+
+  <div class="card">
+    <details>
+      <summary>O seletor não abre? Cole o conteúdo dos arquivos</summary>
+      <p style="color:var(--mut);margin:8px 0 0">Abra cada arquivo (.json) num editor de texto, copie tudo e cole aqui.</p>
+      <textarea id="pf" placeholder="Conteúdo de followers_1.json (seguidores)"></textarea>
+      <textarea id="pg" placeholder="Conteúdo de following.json (seguindo)"></textarea>
+      <button class="btn" id="pgo">Comparar</button>
+    </details>
   </div>
 
   <div class="card">
@@ -110,6 +123,89 @@
 
   const say = (msg, cls) => status.innerHTML = cls ? `<span class="${cls}">${msg}</span>` : msg;
 
+  /* ---------- inflate em JS puro (fallback quando o navegador não tem DecompressionStream) ---------- */
+  function inflateRaw(src) {
+    let sp = 0, bb = 0, bc = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), op = 0;
+    const bits = n => {
+      while (bc < n) { if (sp >= src.length) throw new Error('ZIP truncado'); bb |= src[sp++] << bc; bc += 8; }
+      const v = bb & ((1 << n) - 1); bb >>>= n; bc -= n; return v;
+    };
+    const put = b => { if (op >= out.length) { const t = new Uint8Array(out.length * 2); t.set(out); out = t; } out[op++] = b; };
+    const build = lens => {
+      const count = new Uint16Array(16), offs = new Uint16Array(16), sym = new Uint16Array(lens.length);
+      for (let i = 0; i < lens.length; i++) count[lens[i]]++;
+      for (let i = 1; i < 15; i++) offs[i + 1] = offs[i] + count[i];
+      for (let i = 0; i < lens.length; i++) if (lens[i]) sym[offs[lens[i]]++] = i;
+      return { count, sym };
+    };
+    const decode = h => {
+      let code = 0, first = 0, index = 0;
+      for (let len = 1; len <= 15; len++) {
+        code |= bits(1); const c = h.count[len];
+        if (code - c < first) return h.sym[index + (code - first)];
+        index += c; first += c; first <<= 1; code <<= 1;
+      }
+      throw new Error('ZIP corrompido');
+    };
+    const LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+    const LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+    const DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+    const DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+    const codes = (hl, hd) => {
+      for (;;) {
+        let s = decode(hl);
+        if (s < 256) put(s);
+        else if (s === 256) return;
+        else {
+          s -= 257; if (s >= 29) throw new Error('ZIP corrompido');
+          const len = LB[s] + bits(LE[s]), d = decode(hd), dist = DB[d] + bits(DE[d]);
+          for (let i = 0; i < len; i++) put(out[op - dist]);
+        }
+      }
+    };
+    let fixed = null, last;
+    do {
+      last = bits(1); const t = bits(2);
+      if (t === 0) {
+        bb = 0; bc = 0;
+        const len = src[sp] | (src[sp + 1] << 8); sp += 4;
+        for (let i = 0; i < len; i++) put(src[sp++]);
+      } else if (t === 1) {
+        if (!fixed) {
+          const l = new Uint8Array(288); for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+          fixed = [build(l), build(new Uint8Array(30).fill(5))];
+        }
+        codes(fixed[0], fixed[1]);
+      } else if (t === 2) {
+        const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4;
+        const ord = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], l = new Uint8Array(19);
+        for (let i = 0; i < nc; i++) l[ord[i]] = bits(3);
+        const hc = build(l), lens = new Uint8Array(nl + nd);
+        for (let i = 0; i < nl + nd;) {
+          const s = decode(hc);
+          if (s < 16) lens[i++] = s;
+          else {
+            let prev = 0, rep;
+            if (s === 16) { prev = lens[i - 1]; rep = 3 + bits(2); } else if (s === 17) rep = 3 + bits(3); else rep = 11 + bits(7);
+            while (rep--) lens[i++] = prev;
+          }
+        }
+        codes(build(lens.subarray(0, nl)), build(lens.subarray(nl)));
+      } else throw new Error('ZIP corrompido');
+    } while (!last);
+    return out.subarray(0, op);
+  }
+
+  async function inflate(raw) {
+    if (typeof DecompressionStream !== 'undefined' && !window.__noNative) {
+      try {
+        const ds = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new Uint8Array(await new Response(ds).arrayBuffer());
+      } catch (e) { /* cai no fallback */ }
+    }
+    return inflateRaw(raw);
+  }
+
   /* ---------- leitura de ZIP (sem bibliotecas) ---------- */
   async function readZip(buf) {
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
@@ -133,8 +229,7 @@
       let bytes;
       if (method === 0) bytes = raw;
       else if (method === 8) {
-        const ds = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        bytes = new Uint8Array(await new Response(ds).arrayBuffer());
+        bytes = await inflate(raw);
       } else continue;
       out.push({ name, text: dec.decode(bytes) });
     }
@@ -232,12 +327,22 @@
   }
 
   /* ---------- eventos ---------- */
-  drop.addEventListener('click', e => { if (e.target !== fileIn) fileIn.click(); });
-  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileIn.click(); });
-  fileIn.addEventListener('change', () => fileIn.files.length && handleFiles([...fileIn.files]));
+  fileIn.addEventListener('change', async () => {
+    const files = [...fileIn.files];
+    if (files.length) await handleFiles(files);
+    fileIn.value = '';            // permite escolher o mesmo arquivo de novo
+  });
+  $('#pgo').addEventListener('click', () => {
+    const f = $('#pf').value.trim(), g = $('#pg').value.trim();
+    const ext = t => /^[\[{]/.test(t) ? 'json' : 'html';
+    const files = [];
+    if (f) files.push(new File([f], 'followers_1.' + ext(f)));
+    if (g) files.push(new File([g], 'following.' + ext(g)));
+    handleFiles(files);
+  });
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', e => e.dataTransfer.files.length && handleFiles([...e.dataTransfer.files]));
+  drop.addEventListener('drop', e => e.dataTransfer && e.dataTransfer.files.length && handleFiles([...e.dataTransfer.files]));
 
   document.querySelectorAll('.stat').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
   $('#q').addEventListener('input', render);
