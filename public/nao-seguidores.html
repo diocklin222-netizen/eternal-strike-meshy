@@ -46,7 +46,7 @@
     padding:10px 12px;color:var(--txt);font:inherit}
   ul{list-style:none;margin:0;padding:0}
   li.u{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
-  li.u .av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));
+  li.u .av{position:relative;overflow:hidden;width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));
     display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
   li.u a{color:var(--txt);text-decoration:none;font-weight:600;word-break:break-all;flex:1}
   li.u a:hover{color:var(--acc)}
@@ -55,13 +55,23 @@
   li.u input{width:20px;height:20px;accent-color:var(--ok);flex:none}
   .empty{color:var(--mut);text-align:center;padding:24px}
   #results{display:none}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px}
+  .chip{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .info{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin:8px 2px}
+  .info label{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+  .info input{accent-color:var(--ok);width:16px;height:16px}
+  li.u .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222}
+  li.u small.dt{display:block;color:var(--mut);font-weight:400;font-size:12px}
+  #more{display:block;width:100%;margin-top:6px}
+  #files{font-size:12px;color:var(--mut);margin-top:6px;word-break:break-word}
   footer{color:var(--mut);font-size:12px;text-align:center;margin-top:20px}
 </style>
 </head>
 <body>
 <main>
   <h1>Não <span>Seguidores</span></h1>
-  <p class="sub">Descubra quem você segue e não segue você de volta. Tudo roda no seu aparelho — nada é enviado para internet.</p>
+  <p class="sub">Descubra quem você segue e não segue você de volta. A análise dos seus arquivos roda só no seu aparelho. Apenas as <b>fotos de perfil</b> vêm da internet (dá para desligar).</p>
 
   <label class="card" id="drop" for="file">
     <span class="btn">📂 Escolher o arquivo ZIP</span>
@@ -102,22 +112,32 @@
       <button class="stat" data-tab="all"><b id="n-all">0</b><span>seguindo</span></button>
     </div>
 
+    <div class="chips" id="chips">
+      <button class="chip" data-days="30">30 dias</button>
+      <button class="chip" data-days="180">6 meses</button>
+      <button class="chip on" data-days="365">1 ano</button>
+      <button class="chip" data-days="0">Tudo</button>
+    </div>
     <div class="tools">
       <input type="search" id="q" placeholder="Buscar usuário…" autocomplete="off" autocapitalize="off">
       <button class="btn ghost" id="copy">Copiar</button>
       <button class="btn" id="csv">Baixar CSV</button>
     </div>
+    <div class="info"><span id="sum"></span><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><label><input type="checkbox" id="hidedone" checked> Ocultar marcados ✓</label><label title="Busca a foto atual pelo nome de usuário em unavatar.io"><input type="checkbox" id="photos" checked> Fotos de perfil</label></span></div>
     <div class="card" style="padding:6px 12px"><ul id="list"></ul></div>
+    <button class="btn ghost" id="more" hidden>Mostrar mais</button>
+    <div id="files"></div>
   </section>
 
-  <footer>Marcações ✓ ficam salvas neste navegador.</footer>
+  <footer>Marcações ✓ ficam salvas neste aparelho. Fotos: carregadas de unavatar.io pelo nome de usuário.</footer>
 </main>
 
 <script>
 (() => {
   const $ = s => document.querySelector(s);
   const drop = $('#drop'), fileIn = $('#file'), status = $('#status');
-  let followers = new Map(), following = new Map();   // chave minúscula -> nome original
+  let followers = new Map(), following = new Map(), readLog = [];
+  let days = 365, shown = 30;   // chave minúscula -> nome original
   let tab = 'nonfollowers';
   const doneKey = 'ns_done_v1';
   let done = new Set(JSON.parse(localStorage.getItem(doneKey) || '[]'));
@@ -258,7 +278,7 @@
     const users = [];
     for (const it of items) for (const s of (it.string_list_data || [])) {
       const u = s.value || it.title || lastSeg(s.href || '');
-      if (u) users.push(u);
+      if (u) users.push({ u, t: +s.timestamp || 0 });   // timestamp = quando você seguiu / passou a seguir
     }
     return { kind, users };
   }
@@ -269,7 +289,7 @@
     if (!kind) return null;
     const doc = new DOMParser().parseFromString(text, 'text/html');
     const users = [...doc.querySelectorAll('a[href*="instagram.com"]')]
-      .map(a => (a.textContent || '').trim() || lastSeg(a.href)).filter(Boolean);
+      .map(a => (a.textContent || '').trim() || lastSeg(a.href)).filter(Boolean).map(u => ({ u, t: 0 }));
     return { kind, users };
   }
 
@@ -281,12 +301,13 @@
     try { r = /\.json$/i.test(base) ? fromJSON(JSON.parse(text)) : fromHTML(name, text); } catch { return false; }
     if (!r || !r.users.length) return false;
     const target = r.kind === 'followers' ? followers : following;
-    r.users.forEach(u => target.set(u.toLowerCase(), u));
+    r.users.forEach(x => target.set(x.u.toLowerCase(), { n: x.u, t: x.t }));
+    readLog.push(`${base} (${r.users.length})`);
     return true;
   }
 
   async function handleFiles(files) {
-    followers = new Map(); following = new Map();
+    followers = new Map(); following = new Map(); readLog = []; shown = 30;
     say('Lendo arquivos…');
     let used = 0, zipEmpty = -1;
     try {
@@ -303,40 +324,56 @@
       if (zipEmpty >= 0 && !used) return say(`Esse ZIP tem ${zipEmpty} arquivos, mas nenhum de <b>seguidores/seguindo</b>. No Instagram, peça o download marcando só “Seguidores e seguindo”, formato JSON.`, 'err');
       return say(`Não achei ${!followers.size ? '<b>seguidores</b> (followers_1.json)' : ''}${!followers.size && !following.size ? ' nem ' : ''}${!following.size ? '<b>seguindo</b> (following.json)' : ''}. Selecione o ZIP completo ou os dois arquivos.`, 'err');
     }
-    say(`✓ ${followers.size} seguidores · ${following.size} seguindo`, 'ok');
+    say(`✓ ${followers.size} seguidores · ${following.size} seguindo (total no arquivo)`, 'ok');
+    $('#files').textContent = 'Arquivos lidos: ' + readLog.join(', ');
     $('#results').style.display = 'block';
     render();
   }
 
   /* ---------- listas ---------- */
+  const fmt = t => new Date(t * 1000).toLocaleDateString('pt-BR');
+  const inPeriod = x => days === 0 || (x.t && x.t >= Date.now() / 1000 - days * 86400);
+  const hasDates = () => [...following.values()].some(x => x.t);
+
   function getLists() {
     const non = [], fans = [], mut = [], all = [];
     for (const [k, v] of following) { all.push(v); (followers.has(k) ? mut : non).push(v); }
     for (const [k, v] of followers) if (!following.has(k)) fans.push(v);
-    const s = a => a.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const s = a => a.filter(inPeriod).sort((x, y) => (y.t - x.t) || x.n.toLowerCase().localeCompare(y.n.toLowerCase()));
     return { nonfollowers: s(non), fans: s(fans), mutual: s(mut), all: s(all) };
   }
 
   const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const periodTxt = () => days === 0 ? 'de todo o período' : days === 30 ? 'dos últimos 30 dias' : days === 180 ? 'dos últimos 6 meses' : 'do último ano';
   let current = [];
 
   function render() {
+    const dated = hasDates();
+    $('#chips').style.display = dated ? '' : 'none';
+    if (!dated) days = 0;                       // arquivos HTML não trazem data legível
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.days === days));
     const L = getLists();
     $('#n-non').textContent = L.nonfollowers.length;
     $('#n-fans').textContent = L.fans.length;
     $('#n-mut').textContent = L.mutual.length;
     $('#n-all').textContent = L.all.length;
     document.querySelectorAll('.stat').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    const q = $('#q').value.trim().toLowerCase();
-    current = L[tab].filter(u => u.toLowerCase().includes(q));
-    $('#list').innerHTML = current.length ? current.map(u => {
-      const k = u.toLowerCase(), d = done.has(k);
+    const q = $('#q').value.trim().toLowerCase(), hide = $('#hidedone').checked;
+    const base = L[tab].filter(x => x.n.toLowerCase().includes(q));
+    const hidden = hide ? base.filter(x => done.has(x.n.toLowerCase())).length : 0;
+    current = hide ? base.filter(x => !done.has(x.n.toLowerCase())) : base;
+    $('#sum').textContent = `${current.length} ${periodTxt()}` + (hidden ? ` · ${hidden} marcados ocultos` : '');
+    const page = current.slice(0, shown), photos = $('#photos').checked;
+    $('#list').innerHTML = page.length ? page.map(x => {
+      const k = x.n.toLowerCase(), d = done.has(k);
       return `<li class="u${d ? ' done' : ''}">
-        <div class="av">${esc(u[0].toUpperCase())}</div>
-        <a href="https://www.instagram.com/${encodeURIComponent(u)}/" target="_blank" rel="noopener">@${esc(u)}</a>
+        <div class="av">${esc(x.n[0].toUpperCase())}${photos ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://unavatar.io/instagram/${encodeURIComponent(x.n)}?fallback=false">` : ''}</div>
+        <a href="https://www.instagram.com/${encodeURIComponent(x.n)}/" target="_blank" rel="noopener">@${esc(x.n)}${x.t ? `<small class="dt">${tab === 'fans' ? 'te seguiu' : 'você seguiu'} em ${fmt(x.t)}</small>` : ''}</a>
         <input type="checkbox" data-u="${esc(k)}" ${d ? 'checked' : ''} title="Marcar como feito">
       </li>`;
-    }).join('') : '<div class="empty">Ninguém aqui 🎉</div>';
+    }).join('') : `<div class="empty">Ninguém aqui ${periodTxt()} 🎉${days ? '<br><small>Toque em “Tudo” para ver o histórico completo.</small>' : ''}</div>`;
+    $('#more').hidden = current.length <= shown;
+    $('#more').textContent = `Mostrar mais (${current.length - shown} restantes)`;
   }
 
   /* ---------- eventos ---------- */
@@ -357,23 +394,30 @@
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => e.dataTransfer && e.dataTransfer.files.length && handleFiles([...e.dataTransfer.files]));
 
-  document.querySelectorAll('.stat').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
-  $('#q').addEventListener('input', render);
+  document.querySelectorAll('.stat').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; shown = 30; render(); }));
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { days = +c.dataset.days; shown = 30; render(); }));
+  $('#hidedone').addEventListener('change', () => { shown = 30; render(); });
+  $('#photos').checked = localStorage.getItem('ns_photos') !== '0';
+  $('#photos').addEventListener('change', () => { localStorage.setItem('ns_photos', $('#photos').checked ? '1' : '0'); render(); });
+  // foto que não carrega (perfil privado, bloqueio, sem internet) -> some e fica a letra
+  $('#list').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
+  $('#more').addEventListener('click', () => { shown += 30; render(); });
+  $('#q').addEventListener('input', () => { shown = 30; render(); });
   $('#list').addEventListener('change', e => {
     const k = e.target.dataset.u; if (!k) return;
     e.target.checked ? done.add(k) : done.delete(k);
     localStorage.setItem(doneKey, JSON.stringify([...done]));
-    e.target.closest('li').classList.toggle('done', e.target.checked);
+    if ($('#hidedone').checked) render(); else e.target.closest('li').classList.toggle('done', e.target.checked);
   });
 
   $('#copy').addEventListener('click', async () => {
-    const txt = current.map(u => '@' + u).join('\n');
+    const txt = current.map(x => '@' + x.n).join('\n');
     if (window.Android && Android.copy) { Android.copy(txt); return say(`Copiados ${current.length} usuários`, 'ok'); }
     try { await navigator.clipboard.writeText(txt); say(`Copiados ${current.length} usuários`, 'ok'); }
     catch { say('Não consegui copiar — use o CSV.', 'err'); }
   });
   $('#csv').addEventListener('click', () => {
-    const csv = 'usuario,link\n' + current.map(u => `${u},https://www.instagram.com/${u}/`).join('\n');
+    const csv = 'usuario,link,data\n' + current.map(x => `${x.n},https://www.instagram.com/${x.n}/,${x.t ? new Date(x.t * 1000).toISOString().slice(0, 10) : ''}`).join('\n');
     if (window.Android && Android.saveText) return Android.saveText(`instagram_${tab}.csv`, '\ufeff' + csv);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
