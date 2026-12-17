@@ -10,7 +10,7 @@ cp ../public/nao-seguidores.html "$B/assets/index.html"
 
 # 1) recursos + manifest (min Android 5.0, target 14)
 aapt package -f -M AndroidManifest.xml -S res -A "$B/assets" -I "$ANDROID_JAR" \
-     --min-sdk-version 21 --target-sdk-version 34 --version-code 5 --version-name 1.4 \
+     --min-sdk-version 21 --target-sdk-version 34 --version-code 6 --version-name 1.5 \
      -J "$B/gen" -F "$B/unsigned.apk"
 
 # 2) Java -> .class -> classes.dex

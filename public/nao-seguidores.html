@@ -306,6 +306,9 @@
     if (Array.isArray(data)) kind = 'followers';
     else if (data && data.relationships_following) { kind = 'following'; items = data.relationships_following; }
     else if (data && data.relationships_followers) { kind = 'followers'; items = data.relationships_followers; }
+    else if (data && data.relationships_unfollowed_users) { kind = 'unf'; items = data.relationships_unfollowed_users; }
+    else if (data && data.relationships_follow_requests_sent) { kind = 'pend'; items = data.relationships_follow_requests_sent; }
+    else if (data && data.relationships_blocked_users) { kind = 'blk'; items = data.relationships_blocked_users; }
     else return null;
     const users = [];
     for (const it of items) for (const s of (it.string_list_data || [])) {
@@ -317,7 +320,8 @@
 
   function fromHTML(name, text) {
     const base = name.split('/').pop().toLowerCase();
-    const kind = /^followers/.test(base) ? 'followers' : /^following/.test(base) ? 'following' : null;
+    const kind = /^followers/.test(base) ? 'followers' : /^following/.test(base) ? 'following'
+      : /unfollowed/.test(base) ? 'unf' : /^pending/.test(base) ? 'pend' : /^blocked/.test(base) ? 'blk' : null;
     if (!kind) return null;
     const doc = new DOMParser().parseFromString(text, 'text/html');
     // o texto do link pode ser o nome OU a URL inteira (exportação nova): usa o que for um nome válido
@@ -328,17 +332,17 @@
 
   /* Cada exportação/conta é um GRUPO separado (ZIP + pasta). Nunca somamos grupos diferentes:
      somar um ZIP antigo com um novo, ou duas contas, inflava o "seguindo". */
-  let groups = new Map(), pick = { fg: null, fr: null, manual: false };
+  let groups = new Map(), pick = { fg: null, fr: null, manual: false }, removed = [], rawFg = 0, fileDay = 0;
 
   function ingest(name, text, gkey, glabel) {
     const base = name.split('/').pop().toLowerCase();
-    // ignora listas que não são seguidores/seguindo
-    if (/pending|recent|close_friends|blocked|unfollowed|recently|removed|hashtags|custom/.test(base)) return false;
+    // listas usadas: seguidores, seguindo e (para descontar) deixou de seguir, pendentes, bloqueados
+    if (!/unfollowed|^pending|^blocked/.test(base) && /pending|recent|close_friends|blocked|removed|hashtags|custom/.test(base)) return false;
     let r = null;
     try { r = /\.json$/i.test(base) ? fromJSON(JSON.parse(text)) : fromHTML(name, text); } catch { return false; }
     if (!r || !r.users.length) return false;
-    if (!groups.has(gkey)) groups.set(gkey, { key: gkey, label: glabel, fg: new Map(), fr: new Map(), files: [] });
-    const g = groups.get(gkey), target = r.kind === 'followers' ? g.fr : g.fg;
+    if (!groups.has(gkey)) groups.set(gkey, { key: gkey, label: glabel, fg: new Map(), fr: new Map(), unf: new Map(), pend: new Map(), blk: new Map(), files: [] });
+    const g = groups.get(gkey), target = r.kind === 'followers' ? g.fr : r.kind === 'following' ? g.fg : g[r.kind];
     r.users.forEach(x => { const k = x.u.toLowerCase(), o = target.get(k); if (!o || x.t > o.t) target.set(k, { n: x.u, t: x.t }); });
     g.files.push(`${base} (${r.users.length})`);
     return true;
@@ -354,9 +358,17 @@
     if (!pick.manual || !groups.has(pick.fg)) pick.fg = (closest(gFg, g => g.fg.size, +$('#nfg').value) || {}).key;
     const fgG = groups.get(pick.fg);
     if (!pick.manual || !groups.has(pick.fr)) pick.fr = fgG && fgG.fr.size ? fgG.key : (closest(gFr, g => g.fr.size, +$('#nfr').value) || {}).key;
-    following = fgG ? fgG.fg : new Map();
+    following = new Map(); removed = []; rawFg = fgG ? fgG.fg.size : 0;
+    if (fgG) for (const [k, v] of fgG.fg) {
+      const u = fgG.unf.get(k), pd = fgG.pend.get(k), bk = fgG.blk.get(k);
+      // regra da data: se deixou de seguir/bloqueou DEPOIS de seguir → não segue hoje; se seguiu de novo depois → continua
+      const after = x => x && !(v.t && x.t && v.t > x.t);
+      const why = after(u) ? `deixou de seguir${u.t ? ' em ' + fmt(u.t) : ''}` : pd ? 'pedido pendente (não aceitou)' : after(bk) ? 'bloqueado' : '';
+      if (why) removed.push({ n: v.n, t: v.t, why }); else following.set(k, v);
+    }
     followers = groups.has(pick.fr) ? groups.get(pick.fr).fr : new Map();
     readLog = G.map(g => `${g.label}: ${g.files.join(', ')}`);
+    fileDay = 0; for (const g of G) for (const m of [g.fg, g.fr, g.unf, g.pend, g.blk]) for (const v of m.values()) if (v.t > fileDay) fileDay = v.t;
     // painel de escolha só aparece quando há mais de uma lista
     const box = $('#srcs');
     if (gFg.length > 1 || gFr.length > 1) {
@@ -397,12 +409,16 @@
       }
     } catch (err) { return say('Erro: ' + err.message, 'err'); }
     applyPick();
+    if (followers.size && !following.size && rawFg) {
+      $('#results').style.display = 'none';
+      return say(`Todos os ${rawFg} perfis de “seguindo” aparecem como “deixou de seguir”, “pendentes” ou “bloqueados” no arquivo. Baixe um arquivo novo do Instagram.`, 'err');
+    }
     if (!followers.size || !following.size) {
       $('#results').style.display = 'none';
       if (zipEmpty >= 0 && !used) return say(`Esse ZIP tem ${zipEmpty} arquivos, mas nenhum de <b>seguidores/seguindo</b>. No Instagram, peça o download marcando só “Seguidores e seguindo”, formato JSON.`, 'err');
       return say(`Não achei ${!followers.size ? '<b>seguidores</b> (followers_1.json)' : ''}${!followers.size && !following.size ? ' nem ' : ''}${!following.size ? '<b>seguindo</b> (following.json)' : ''}. Selecione o ZIP completo ou os dois arquivos.`, 'err');
     }
-    say(`✓ ${followers.size} seguidores · ${following.size} seguindo`, 'ok');
+    say(`✓ ${followers.size} seguidores · ${following.size} seguindo hoje` + (rawFg !== following.size ? ` (${rawFg} no arquivo)` : ''), 'ok');
     $('#results').style.display = 'block';
     render();
   }
@@ -445,7 +461,7 @@
       const k = x.n.toLowerCase(), d = done.has(k);
       return `<li class="u${d ? ' done' : ''}">
         <div class="av">${esc(x.n[0].toUpperCase())}${photos ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://unavatar.io/instagram/${encodeURIComponent(x.n)}?fallback=false">` : ''}</div>
-        <a href="https://www.instagram.com/${encodeURIComponent(x.n)}/" target="_blank" rel="noopener">@${esc(x.n)}${x.t ? `<small class="dt">${tab === 'fans' ? 'te seguiu' : 'você seguiu'} em ${fmt(x.t)}</small>` : ''}</a>
+        <a href="https://www.instagram.com/${encodeURIComponent(x.n)}/" target="_blank" rel="noopener">@${esc(x.n)}<small class="dt">${tab === 'fans' ? '✓ te segue' : '✓ você ainda segue'}${fileDay ? ` · arquivo de ${fmt(fileDay)}` : ''}</small></a>
         <input type="checkbox" data-u="${esc(k)}" ${d ? 'checked' : ''} title="Marcar como feito">
       </li>`;
     }).join('') : `<div class="empty">Ninguém aqui ${periodTxt()} 🎉${days ? '<br><small>Toque em “Tudo” para ver o histórico completo.</small>' : ''}</div>`;
@@ -466,21 +482,28 @@
   }
 
   function updateCheck() {
-    let mx = 0; for (const m of [following, followers]) for (const v of m.values()) if (v.t > mx) mx = v.t;
+    const mx = fileDay;
     const L = getLists(), n = {
       mut: L.mutual.length, non: L.nonfollowers.length, fans: L.fans.length
     };
     const ig = +$('#nfg').value, ir = +$('#nfr').value, TOL = 3;
-    const row = (label, file, informed) => {
+    const row = (label, file, informed, what = 'no arquivo') => {
       const d = file - informed, good = Math.abs(d) <= TOL;
-      return `<span>${label}</span><b class="${good ? 'okc' : 'warn'}">${file} no arquivo · você informou ${informed} · ${good ? '✓ bate' : '⚠ ' + (d > 0 ? '+' : '') + d}</b>`;
+      return `<span>${label}</span><b class="${good ? 'okc' : 'warn'}">${file} ${what} · você informou ${informed} · ${good ? '✓ bate' : '⚠ ' + (d > 0 ? '+' : '') + d}</b>`;
     };
     const dFg = following.size - ig, dFr = followers.size - ir;
-    let html = '<div class="rec">' +
-      row('Seguindo', following.size, ig) + row('Seguidores', followers.size, ir) + '</div>';
+    const cnt = w => removed.filter(r => r.why.startsWith(w)).length;
+    let html = rawFg !== following.size ? `<div style="font-size:13px;margin-top:6px">Arquivo: <b>${rawFg}</b> em “seguindo” −
+      <b>${cnt('deixou')}</b> que você deixou de seguir − <b>${cnt('pedido')}</b> pedidos pendentes − <b>${cnt('bloq')}</b> bloqueados
+      = <b class="okc">${following.size} seguindo hoje</b>
+      <details style="margin-top:6px"><summary>Ver os ${removed.length} removidos da contagem</summary>
+      <div style="max-height:260px;overflow:auto;margin-top:6px">${removed.slice().sort((a, b) => a.n.localeCompare(b.n)).map(r =>
+        `<div style="padding:3px 0;border-bottom:1px solid var(--line)">@${esc(r.n)} <span style="color:var(--mut)">— ${esc(r.why)}</span></div>`).join('')}</div></details></div>` : '';
+    html += '<div class="rec">' +
+      row('Seguindo', following.size, ig, rawFg !== following.size ? 'seguindo hoje' : 'no arquivo') + row('Seguidores', followers.size, ir) + '</div>';
     if (Math.abs(dFg) > TOL || Math.abs(dFr) > TOL) {
       const why = [];
-      if (dFg > TOL) why.push(`o arquivo tem ${dFg} perfis a mais que você segue — pode incluir quem você já deixou de seguir ou perfis que mudaram de nome`);
+      if (dFg > TOL) why.push(`ainda sobram ${dFg} perfis a mais em “seguindo” que o arquivo do Instagram não explica (não estão em “deixou de seguir”, “pendentes” nem “bloqueados”) — podem ser contas desativadas/excluídas ou um arquivo baixado com um intervalo de datas diferente`);
       if (dFg < -TOL) why.push(`faltam ${-dFg} perfis seguidos — você seguiu depois de baixar o arquivo`);
       if (dFr > TOL) why.push(`o arquivo tem ${dFr} seguidores a mais — alguns já te deixaram de seguir`);
       if (dFr < -TOL) why.push(`faltam ${-dFr} seguidores — chegaram depois de baixar o arquivo (ou é só o followers_1: use o ZIP completo)`);
@@ -491,7 +514,7 @@
       <span>➡️ Você segue e <u>não te seguem</u></span><b>${n.non}</b>
       <span>⬅️ Te seguem e você <u>não segue</u></span><b>${n.fans}</b></div>`;
     $('#checkres').innerHTML = html;
-    $('#asof').textContent = (mx ? `Atividade mais recente no arquivo: ${fmt(mx)}. ` : '') + 'O Instagram não permite ver em tempo real: para atualizar, baixe um arquivo novo.';
+    $('#asof').textContent = (mx ? `Arquivo de ${fmt(mx)} (atividade mais recente). ` : '') + 'O Instagram não permite ver em tempo real: para atualizar, baixe um arquivo novo.';
   }
 
   /* ---------- eventos ---------- */
